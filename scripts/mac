@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+host=${DATALINE_MAC_HOST-minith}
+remote_dir=dataline-mac
+ssh_opts=(-o BatchMode=yes -o RemoteCommand=none -o ClearAllForwardings=yes -T)
+
+remote() {
+  local script
+  local args=""
+  if (($#)); then args=$(printf '%q ' "$@"); fi
+  script="set -- $args"$'\n'"export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:\$PATH"$'\n'"set -euo pipefail"$'\n'"$(cat)"
+  if [[ -z $host ]]; then
+    bash -s <<<"$script"
+  else
+    ssh "${ssh_opts[@]}" "$host" bash -s <<<"$script"
+  fi
+}
+
+sync() {
+  if [[ -z $host ]]; then
+    return
+  fi
+  remote <<<"mkdir -p ~/$remote_dir/src"
+  rsync -a --delete --exclude .build --exclude xtool --exclude .git --exclude Core/.build \
+    -e "ssh ${ssh_opts[*]}" "$root/" "$host:$remote_dir/src/"
+}
+
+build() {
+  sync
+  local src=$root
+  if [[ -n $host ]]; then src="~/$remote_dir/src"; fi
+  remote "$src" "$@" <<'EOF'
+src=${1/#\~/$HOME}
+shift
+cd "$src"
+swift build --product DatalineMac "$@" 2>&1 | grep -E "error|warning: |Compiling|Build complete" || true
+bin=$(swift build --product DatalineMac --show-bin-path "$@")
+app=~/dataline-mac/dataline.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+cp "$bin/DatalineMac" "$app/Contents/MacOS/DatalineMac"
+cp Support/DatalineMac-Info.plist "$app/Contents/Info.plist"
+codesign --force --sign - "$app" >/dev/null
+echo "$app"
+EOF
+}
+
+launch() {
+  remote "$@" <<'EOF'
+pkill -x DatalineMac || true
+sleep 1
+open ~/dataline-mac/dataline.app --args "$@"
+EOF
+}
+
+quit() {
+  remote <<<"pkill -x DatalineMac || true"
+}
+
+screenshot() {
+  local out=${1:?usage: mac screenshot <file.png>}
+  remote <<'EOF' >"$out"
+tmp=$(mktemp -d)/shot.png
+screencapture -x "$tmp"
+sips -Z 1600 "$tmp" >/dev/null
+cat "$tmp"
+rm -f "$tmp"
+EOF
+  echo "$out"
+}
+
+case ${1:-} in
+  build) shift; build "$@" ;;
+  launch) shift; launch "$@" ;;
+  quit) quit ;;
+  screenshot) shift; screenshot "$@" ;;
+  run) shift; build; launch "$@" ;;
+  *)
+    echo "usage: scripts/mac {build|launch [args]|quit|screenshot <png>|run [args]}" >&2
+    exit 2
+    ;;
+esac

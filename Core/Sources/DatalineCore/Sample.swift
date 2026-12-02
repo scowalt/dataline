@@ -1,0 +1,56 @@
+import Foundation
+
+public enum Sample: String, CaseIterable, Sendable {
+    case working
+    case signIn
+    case offline
+    case providerDown
+    case names
+    case slow
+
+    public var diagnosis: Diagnosis {
+        let portal = URL(string: "http://wifi.bluebottle.example/login")!
+        let open = CaptiveEndpoint.allCases.map { CaptiveCheck(endpoint: $0, result: .open) }
+        let unreachable = CaptiveEndpoint.allCases.map { CaptiveCheck(endpoint: $0, result: .unreachable) }
+        let all = Tally(succeeded: 3, attempted: 3)
+        let none = Tally(succeeded: 0, attempted: 3)
+        let addresses = Tally(succeeded: 2, attempted: 2)
+        let wifi = Link.wifi(name: "Blue Bottle Guest", signalDBm: -61)
+        let router = RouterReply.answered(milliseconds: 4)
+        let goodQuality = Quality(
+            router: LatencyStats(medianMs: 4, jitterMs: 1, lossPercent: 0),
+            internet: LatencyStats(medianMs: 18, jitterMs: 3, lossPercent: 0)
+        )
+        let checkedAt = Date(timeIntervalSince1970: 1_796_220_060)
+        let facts: Facts
+        var quality: Quality?
+        switch self {
+        case .working:
+            facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: open, names: all, internetByAddress: addresses, websites: all)
+            quality = goodQuality
+        case .signIn:
+            facts = Facts(
+                link: wifi,
+                gatewayAddress: "10.0.0.1",
+                router: router,
+                captive: CaptiveEndpoint.allCases.map { CaptiveCheck(endpoint: $0, result: .portal(portal)) },
+                names: all,
+                internetByAddress: Tally(succeeded: 0, attempted: 2),
+                websites: none
+            )
+        case .offline:
+            facts = Facts(link: .none, gatewayAddress: nil, router: .noGateway, captive: unreachable, names: none, internetByAddress: Tally(succeeded: 0, attempted: 2), websites: none)
+        case .providerDown:
+            facts = Facts(link: .wifi(name: "Home", signalDBm: -48), gatewayAddress: "192.168.0.1", router: router, captive: unreachable, names: none, internetByAddress: Tally(succeeded: 0, attempted: 2), websites: none)
+        case .names:
+            facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: unreachable, names: none, internetByAddress: addresses, websites: none)
+        case .slow:
+            facts = Facts(link: .wifi(name: "Hotel Lobby", signalDBm: -79), gatewayAddress: "172.16.0.1", router: .answered(milliseconds: 38), captive: open, names: all, internetByAddress: addresses, websites: all)
+            quality = Quality(
+                router: LatencyStats(medianMs: 38, jitterMs: 41, lossPercent: 10),
+                internet: LatencyStats(medianMs: 340, jitterMs: 62, lossPercent: 10)
+            )
+        }
+        return Diagnosis(facts: facts, quality: quality, checkedAt: checkedAt)
+    }
+}

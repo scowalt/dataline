@@ -1,0 +1,73 @@
+import Foundation
+
+public enum Verdict: Sendable, Equatable {
+    case offline
+    case signInNeeded(portal: URL?)
+    case routerSilent
+    case providerDown
+    case namesNotResolving
+    case websitesBlocked
+    case slow
+    case working
+
+    public init(facts: Facts, quality: Quality?) {
+        if facts.link == .none {
+            self = .offline
+        } else if facts.captive.saysPortal {
+            self = .signInNeeded(portal: facts.captive.portalURL)
+        } else if facts.websites.anySucceeded {
+            self = quality?.grade == .poor ? .slow : .working
+        } else if !facts.internetByAddress.anySucceeded {
+            self = if case .answered = facts.router { .providerDown } else { .routerSilent }
+        } else if !facts.names.anySucceeded {
+            self = .namesNotResolving
+        } else {
+            self = .websitesBlocked
+        }
+    }
+
+    public var isWorking: Bool { self == .working || self == .slow }
+}
+
+public enum Hop: String, Sendable, CaseIterable {
+    case device
+    case router
+    case signIn
+    case internet
+
+    public var label: String {
+        switch self {
+        case .device: "This device"
+        case .router: "Router"
+        case .signIn: "Sign‑in"
+        case .internet: "Internet"
+        }
+    }
+}
+
+public enum HopState: Sendable, Equatable {
+    case ok
+    case broken
+    case unchecked
+}
+
+extension Verdict {
+    public var brokenHop: Hop? {
+        switch self {
+        case .offline: .device
+        case .routerSilent: .router
+        case .signInNeeded: .signIn
+        case .providerDown, .namesNotResolving, .websitesBlocked: .internet
+        case .slow, .working: nil
+        }
+    }
+
+    public func state(of hop: Hop) -> HopState {
+        guard let broken = brokenHop else { return .ok }
+        let order = Hop.allCases
+        let index = order.firstIndex(of: hop)!
+        let brokenIndex = order.firstIndex(of: broken)!
+        if index < brokenIndex { return .ok }
+        return index == brokenIndex ? .broken : .unchecked
+    }
+}

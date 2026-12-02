@@ -1,0 +1,71 @@
+import DatalineCore
+import DatalineKit
+import Foundation
+import Observation
+
+public enum SpeedPhase: Equatable {
+    case idle
+    case running
+    case done(SpeedResult)
+    case failed
+}
+
+@Observable
+public final class AppModel {
+    public private(set) var diagnosis: Diagnosis?
+    public private(set) var isChecking = false
+    public private(set) var speed: SpeedPhase = .idle
+    public let platform: Platform
+    private let sample: Sample?
+    private var recheckQueued = false
+
+    public init(platform: Platform, arguments: [String]) {
+        self.platform = platform
+        let demo = arguments.firstIndex(of: "-demo").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        sample = demo.flatMap(Sample.init(rawValue:))
+    }
+
+    public var verdict: Verdict? { diagnosis?.verdict }
+
+    public func check() async {
+        if let sample {
+            diagnosis = sample.diagnosis
+            return
+        }
+        guard !isChecking else {
+            recheckQueued = true
+            return
+        }
+        isChecking = true
+        repeat {
+            recheckQueued = false
+            diagnosis = await Diagnoser.run()
+        } while recheckQueued
+        isChecking = false
+    }
+
+    public func checkIfOlder(than seconds: TimeInterval) async {
+        guard let checkedAt = diagnosis?.checkedAt, Date().timeIntervalSince(checkedAt) < seconds else {
+            await check()
+            return
+        }
+    }
+
+    public func watchNetwork() async {
+        await check()
+        for await _ in PathChanges.stream() {
+            speed = .idle
+            try? await Task.sleep(for: .seconds(1))
+            await check()
+        }
+    }
+
+    public func runSpeedTest() async {
+        speed = .running
+        do {
+            speed = .done(try await SpeedTest.run())
+        } catch {
+            speed = .failed
+        }
+    }
+}

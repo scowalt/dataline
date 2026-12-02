@@ -1,0 +1,170 @@
+import DatalineCore
+import Foundation
+import Network
+
+#if os(macOS)
+import CoreWLAN
+#endif
+
+enum Probes {
+    static let probeTimeout: TimeInterval = 5
+
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = probeTimeout
+        configuration.timeoutIntervalForResource = probeTimeout
+        configuration.connectionProxyDictionary = [:]
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration)
+    }()
+
+    static func currentPath() async -> NWPath {
+        await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            let once = Once()
+            monitor.pathUpdateHandler = { path in
+                if once.claim() {
+                    monitor.cancel()
+                    continuation.resume(returning: path)
+                }
+            }
+            monitor.start(queue: DispatchQueue(label: "dataline.path"))
+        }
+    }
+
+    static func link(of path: NWPath) -> Link {
+        let physical = path.availableInterfaces.first { [.wifi, .wiredEthernet, .cellular].contains($0.type) }
+        return switch physical?.type {
+        case .wifi: .wifi(name: wifiName(), signalDBm: wifiSignal())
+        case .wiredEthernet: .wired
+        case .cellular: .cellular
+        default: path.status == .satisfied ? .other : .none
+        }
+    }
+
+    static func wifiName() -> String? {
+        #if os(macOS)
+        CWWiFiClient.shared().interface()?.ssid()
+        #else
+        nil
+        #endif
+    }
+
+    static func wifiSignal() -> Int? {
+        #if os(macOS)
+        guard let rssi = CWWiFiClient.shared().interface()?.rssiValue(), rssi != 0 else { return nil }
+        return rssi
+        #else
+        nil
+        #endif
+    }
+
+    static func captive(_ endpoint: CaptiveEndpoint) async -> CaptiveCheck {
+        var request = URLRequest(url: endpoint.url)
+        request.setValue("close", forHTTPHeaderField: "Connection")
+        do {
+            let (body, response) = try await session.data(for: request, delegate: NoRedirects())
+            guard let http = response as? HTTPURLResponse else {
+                return CaptiveCheck(endpoint: endpoint, result: .unreachable)
+            }
+            let result = endpoint.classify(status: http.statusCode, location: http.value(forHTTPHeaderField: "Location"), body: body)
+            return CaptiveCheck(endpoint: endpoint, result: result)
+        } catch {
+            return CaptiveCheck(endpoint: endpoint, result: .unreachable)
+        }
+    }
+
+    static let lookupNames = ["apple.com", "cloudflare.com", "google.com"]
+
+    static func resolves(_ name: String) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        var hints = addrinfo()
+                        hints.ai_socktype = SOCK_STREAM
+                        var result: UnsafeMutablePointer<addrinfo>?
+                        let status = getaddrinfo(name, "443", &hints, &result)
+                        if let result { freeaddrinfo(result) }
+                        continuation.resume(returning: status == 0)
+                    }
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(probeTimeout))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+    }
+
+    static let internetAddresses = ["1.1.1.1", "8.8.8.8"]
+
+    static func connects(to address: String) async -> Bool {
+        let connection = NWConnection(host: NWEndpoint.Host(address), port: 443, using: .tcp)
+        let queue = DispatchQueue(label: "dataline.tcp.\(address)")
+        let outcome: Bool = await withCheckedContinuation { continuation in
+            let once = Once()
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    if once.claim() { continuation.resume(returning: true) }
+                case .failed, .cancelled, .waiting:
+                    if once.claim() { continuation.resume(returning: false) }
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + probeTimeout) {
+                if once.claim() { continuation.resume(returning: false) }
+            }
+        }
+        connection.cancel()
+        return outcome
+    }
+
+    static let websites = [
+        URL(string: "https://www.apple.com/library/test/success.html")!,
+        URL(string: "https://www.google.com/generate_204")!,
+        URL(string: "https://www.cloudflare.com/cdn-cgi/trace")!,
+    ]
+
+    static func loads(_ url: URL) async -> Bool {
+        do {
+            let (_, response) = try await session.data(for: URLRequest(url: url), delegate: NoRedirects())
+            guard let http = response as? HTTPURLResponse else { return false }
+            return (200...299).contains(http.statusCode)
+        } catch {
+            return false
+        }
+    }
+}
+
+final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.withLock {
+            defer { claimed = true }
+            return !claimed
+        }
+    }
+}

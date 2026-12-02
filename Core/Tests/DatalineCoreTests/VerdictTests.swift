@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+@testable import DatalineCore
+
+let portal = URL(string: "http://10.0.0.1/login")!
+
+func facts(
+    link: Link = .wifi(name: "Blue Bottle Guest", signalDBm: nil),
+    router: RouterReply = .answered(milliseconds: 4),
+    captive: [CaptiveResult] = [.open, .open, .open],
+    names: Int = 3,
+    byAddress: Int = 2,
+    websites: Int = 3
+) -> Facts {
+    Facts(
+        link: link,
+        gatewayAddress: "192.168.0.1",
+        router: router,
+        captive: zip(CaptiveEndpoint.allCases, captive).map { CaptiveCheck(endpoint: $0, result: $1) },
+        names: Tally(succeeded: names, attempted: 3),
+        internetByAddress: Tally(succeeded: byAddress, attempted: 2),
+        websites: Tally(succeeded: websites, attempted: 3)
+    )
+}
+
+@Suite struct VerdictTests {
+    @Test func everythingAnsweringIsWorking() {
+        #expect(Verdict(facts: facts(), quality: nil) == .working)
+    }
+
+    @Test func noLinkIsOffline() {
+        #expect(Verdict(facts: facts(link: .none, router: .noGateway, captive: [.unreachable, .unreachable, .unreachable], names: 0, byAddress: 0, websites: 0), quality: nil) == .offline)
+    }
+
+    @Test func twoPortalVotesNeedSignInAndKeepTheRedirect() {
+        let verdict = Verdict(facts: facts(captive: [.portal(nil), .portal(portal), .open], websites: 0), quality: nil)
+        #expect(verdict == .signInNeeded(portal: portal))
+    }
+
+    @Test func onePortalVoteIsNotEnough() {
+        #expect(Verdict(facts: facts(captive: [.portal(portal), .open, .open]), quality: nil) == .working)
+    }
+
+    @Test func portalWinsEvenWhenSomeWebsitesLoad() {
+        #expect(Verdict(facts: facts(captive: [.portal(portal), .portal(portal), .portal(portal)], websites: 1), quality: nil) == .signInNeeded(portal: portal))
+    }
+
+    @Test func routerAnswersButNothingPastItIsProviderDown() {
+        let down = facts(captive: [.unreachable, .unreachable, .unreachable], names: 0, byAddress: 0, websites: 0)
+        #expect(Verdict(facts: down, quality: nil) == .providerDown)
+    }
+
+    @Test func silentRouterAndNoInternetIsRouterSilent() {
+        let down = facts(router: .silent, captive: [.unreachable, .unreachable, .unreachable], names: 0, byAddress: 0, websites: 0)
+        #expect(Verdict(facts: down, quality: nil) == .routerSilent)
+    }
+
+    @Test func silentRouterIsFineWhenWebsitesLoad() {
+        #expect(Verdict(facts: facts(router: .silent), quality: nil) == .working)
+    }
+
+    @Test func addressesWorkButNamesDontIsDNS() {
+        #expect(Verdict(facts: facts(captive: [.unreachable, .unreachable, .unreachable], names: 0, websites: 0), quality: nil) == .namesNotResolving)
+    }
+
+    @Test func namesAndAddressesWorkButWebsitesDontIsBlocked() {
+        #expect(Verdict(facts: facts(websites: 0), quality: nil) == .websitesBlocked)
+    }
+
+    @Test func poorCallQualityIsSlow() {
+        let quality = Quality(router: nil, internet: LatencyStats(medianMs: 420, jitterMs: 10, lossPercent: 0))
+        #expect(Verdict(facts: facts(), quality: quality) == .slow)
+    }
+
+    @Test func hopsBeforeTheBreakAreOkAndAfterAreUnchecked() {
+        let verdict = Verdict.signInNeeded(portal: nil)
+        #expect(Hop.allCases.map(verdict.state(of:)) == [.ok, .ok, .broken, .unchecked])
+        #expect(Hop.allCases.map(Verdict.working.state(of:)) == [.ok, .ok, .ok, .ok])
+    }
+
+    @Test func signInAdviceLeadsWithTheSignInButton() {
+        let advice = Advice(verdict: .signInNeeded(portal: portal), platform: .iOS)
+        #expect(advice.primary?.action == .openSignIn(portal))
+        #expect(advice.headline == "This Wi‑Fi wants you to sign in")
+    }
+
+    @Test func flushDNSIsOfferedOnlyOnMac() {
+        let mac = Advice(verdict: .namesNotResolving, platform: .macOS).fixes.compactMap(\.action)
+        let phone = Advice(verdict: .namesNotResolving, platform: .iOS).fixes.compactMap(\.action)
+        #expect(mac.contains(.copyFlushDNSCommand))
+        #expect(!phone.contains(.copyFlushDNSCommand))
+    }
+
+    @Test func reportNamesTheVerdictAndThePortal() {
+        let diagnosis = Diagnosis(facts: facts(captive: [.portal(portal), .portal(portal), .open], websites: 0), quality: nil, checkedAt: Date(timeIntervalSince1970: 0))
+        let report = diagnosis.report(platform: .macOS)
+        #expect(report.contains("Verdict: This Wi‑Fi wants you to sign in"))
+        #expect(report.contains("Apple sign‑in page at http://10.0.0.1/login"))
+    }
+}
+
+@Suite struct CaptiveEndpointTests {
+    @Test func appleSuccessPageIsOpen() {
+        let body = Data("<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>".utf8)
+        #expect(CaptiveEndpoint.apple.classify(status: 200, location: nil, body: body) == .open)
+    }
+
+    @Test func redirectIsAPortalWithAnAbsoluteURL() {
+        #expect(CaptiveEndpoint.google.classify(status: 302, location: "/login?x=1", body: Data()) == .portal(URL(string: "http://connectivitycheck.gstatic.com/login?x=1")!))
+    }
+
+    @Test func replacedContentIsAPortal() {
+        #expect(CaptiveEndpoint.google.classify(status: 200, location: nil, body: Data("<html>Welcome</html>".utf8)) == .portal(nil))
+        #expect(CaptiveEndpoint.microsoft.classify(status: 200, location: nil, body: Data("Microsoft Connect Test".utf8)) == .open)
+    }
+}
+
+@Suite struct LatencyStatsTests {
+    @Test func medianJitterAndLoss() throws {
+        let stats = try #require(LatencyStats(samples: [10, 20, nil, 30, 10]))
+        #expect(stats.medianMs == 15)
+        #expect(stats.jitterMs == 40.0 / 3)
+        #expect(stats.lossPercent == 20)
+    }
+
+    @Test func allLostHasNoStats() {
+        #expect(LatencyStats(samples: [nil, nil]) == nil)
+    }
+
+    @Test func gradeBands() {
+        #expect(CallGrade(LatencyStats(medianMs: 20, jitterMs: 3, lossPercent: 0)) == .good)
+        #expect(CallGrade(LatencyStats(medianMs: 200, jitterMs: 3, lossPercent: 0)) == .fair)
+        #expect(CallGrade(LatencyStats(medianMs: 20, jitterMs: 3, lossPercent: 10)) == .poor)
+    }
+
+    @Test func megabitsPerSecond() {
+        #expect(SpeedResult.mbps(bytes: 12_500_000, seconds: 1) == 100)
+    }
+}

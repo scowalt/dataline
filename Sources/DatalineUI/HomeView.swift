@@ -1,0 +1,130 @@
+import DatalineCore
+import SwiftUI
+
+#if os(iOS)
+import SafariServices
+import UIKit
+#else
+import AppKit
+#endif
+
+public struct HomeView: View {
+    let model: AppModel
+    @State private var signInPage: SignInPage?
+    @State private var copiedAt: Date?
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        #if os(iOS)
+        ScrollView { content }
+            .background(Color.groupedBackground)
+            .refreshable { await model.check() }
+            .sheet(item: $signInPage, onDismiss: { Task { await model.check() } }) { page in
+                SafariView(url: page.url).ignoresSafeArea()
+            }
+        #else
+        content.fixedSize(horizontal: false, vertical: true)
+        #endif
+    }
+
+    @ViewBuilder
+    var content: some View {
+        if let diagnosis = model.diagnosis {
+            DiagnosisView(
+                diagnosis: diagnosis,
+                model: model,
+                copied: copiedAt != nil,
+                perform: perform,
+                copyReport: copyReport
+            )
+            .padding()
+        } else {
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Checking your connection…").foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 300)
+        }
+    }
+
+    func perform(_ action: FixAction) {
+        switch action {
+        case .openSignIn(let portal):
+            openSignIn(portal ?? SignInPage.fallback)
+        case .openWiFiSettings:
+            #if os(macOS)
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension")!)
+            #endif
+        case .copyFlushDNSCommand:
+            copy(Advice.flushDNSCommand)
+        case .checkAgain:
+            Task { await model.check() }
+        }
+    }
+
+    func openSignIn(_ url: URL) {
+        #if os(iOS)
+        signInPage = SignInPage(url: url)
+        #else
+        NSWorkspace.shared.open(url)
+        #endif
+    }
+
+    func copy(_ text: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+        copiedAt = Date()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            copiedAt = nil
+        }
+    }
+
+    func copyReport() {
+        guard let diagnosis = model.diagnosis else { return }
+        copy(diagnosis.report(platform: model.platform))
+    }
+}
+
+struct SignInPage: Identifiable {
+    static let fallback = URL(string: "http://captive.apple.com/hotspot-detect.html")!
+    var id: URL { url }
+    var url: URL
+}
+
+#if os(iOS)
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+#endif
+
+extension Color {
+    static var groupedBackground: Color {
+        #if os(iOS)
+        Color(uiColor: .systemGroupedBackground)
+        #else
+        Color(nsColor: .windowBackgroundColor)
+        #endif
+    }
+
+    static var card: Color {
+        #if os(iOS)
+        Color(uiColor: .secondarySystemGroupedBackground)
+        #else
+        Color(nsColor: .controlBackgroundColor)
+        #endif
+    }
+}
