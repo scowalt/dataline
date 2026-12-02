@@ -55,7 +55,7 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 4. `scripts/appstore signing` writes the Apple Distribution and Mac Installer certificates and the two App Store profiles to `~/.config/dataline/signing`. It reuses a certificate whose key is already there.
 5. `scripts/appstore secrets` stores the key, certificates and profiles in the `testflight` environment, which only `main` can use.
 
-`scripts/appstore renew` repeats steps 4 and 5 when a certificate is within 30 days of expiring or a profile has changed, and prints nothing otherwise.
+`scripts/appstore renew` repeats steps 4 and 5 when a certificate is within 30 days of expiring or a profile has changed, and prints nothing otherwise. A monthly bb automation on beegent, "dataline: renew App Store signing" in the dataline project, runs it from `origin/main` on the 3rd at 9:47 New York time and sends a push notification when it renews or fails.
 
 ## Known limits
 
