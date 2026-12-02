@@ -15,7 +15,7 @@ let package = Package(
     ],
     products: [
         .library(name: "Dataline", targets: ["Dataline"]),
-        .executable(name: "DatalineMac", targets: ["DatalineMac"]),
+        .library(name: "DatalineUI", targets: ["DatalineUI"]),
     ],
     dependencies: [
         .package(path: "Core"),
@@ -33,11 +33,6 @@ let package = Package(
         ),
         .target(
             name: "Dataline",
-            dependencies: ["DatalineUI"],
-            swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)]
-        ),
-        .executableTarget(
-            name: "DatalineMac",
             dependencies: ["DatalineUI"],
             swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)]
         ),

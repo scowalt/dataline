@@ -29,7 +29,7 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 | `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets. |
 | `Sources/DatalineUI` | The shared SwiftUI screen. |
 | `Sources/Dataline` | The iPhone app, built with xtool. |
-| `Sources/DatalineMac` | The Mac menu bar app. |
+| `Mac/` | The Mac menu bar app: an XcodeGen project around `Mac/Sources`. |
 | `docs/spec.md` | The product spec. |
 
 ## Build and test
@@ -43,9 +43,22 @@ scripts/mac run              # Mac menu bar app on minith
 
 `scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine.
 
+## TestFlight
+
+Every push to `main`, and a scheduled run on the 1st and 15th of each month, builds both apps, signs them for the App Store and uploads them to TestFlight as App Store Connect app "dataline - Network Connectivity". The iPhone build and the Mac build share the bundle ID `com.scowalt.dataline`. `VERSION` holds the version number; the build number is the workflow run.
+
+One-time setup, with an App Store Connect team API key (App Manager role) in `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`:
+
+1. `scripts/appstore ids` registers the App ID `com.scowalt.dataline`.
+2. In App Store Connect, create the app with that bundle ID for iOS and macOS, and add yourself to an internal testing group.
+3. `scripts/appstore mac` adds macOS to the app record if it's missing.
+4. `scripts/appstore signing` writes the Apple Distribution and Mac Installer certificates and the two App Store profiles to `~/.config/dataline/signing`. It reuses a certificate whose key is already there.
+5. `scripts/appstore secrets` stores the key, certificates and profiles in the `testflight` environment, which only `main` can use.
+
+`scripts/appstore renew` repeats steps 4 and 5 when a certificate is within 30 days of expiring or a profile has changed, and prints nothing otherwise.
+
 ## Known limits
 
 - The network name shows as "Wi‑Fi" until the app asks for Location access, which macOS and iOS need before they reveal it.
 - iOS gives apps no Wi‑Fi signal strength.
 - Name lookups can be answered from the system cache, so a DNS outage that starts after a recent lookup may show as "Something is blocking websites".
-- The Mac build is ad‑hoc signed and runs only on the Mac that built it.

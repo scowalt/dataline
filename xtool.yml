@@ -3,3 +3,4 @@ bundleID: com.scowalt.dataline
 product: Dataline
 infoPath: Support/Dataline-Info.plist
 entitlementsPath: Support/Dataline.entitlements
+iconPath: Support/Assets.xcassets/AppIcon.appiconset/AppIcon.png

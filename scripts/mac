@@ -19,44 +19,41 @@ remote() {
 }
 
 sync() {
+  local excludes=(--exclude .git --exclude .build --exclude Core/.build --exclude xtool --exclude DerivedData --exclude '*.xcodeproj')
   if [[ -z $host ]]; then
-    return
+    mkdir -p "$HOME/$remote_dir"
+    rsync -a --delete "${excludes[@]}" "$root/" "$HOME/$remote_dir/src/"
+  else
+    remote <<<"mkdir -p ~/$remote_dir/src"
+    rsync -a --delete "${excludes[@]}" -e "ssh ${ssh_opts[*]}" "$root/" "$host:$remote_dir/src/"
   fi
-  remote <<<"mkdir -p ~/$remote_dir/src"
-  rsync -a --delete --exclude .build --exclude xtool --exclude .git --exclude Core/.build \
-    -e "ssh ${ssh_opts[*]}" "$root/" "$host:$remote_dir/src/"
 }
 
 build() {
   sync
-  local src=$root
-  if [[ -n $host ]]; then src="~/$remote_dir/src"; fi
-  remote "$src" "$@" <<'EOF'
-src=${1/#\~/$HOME}
-shift
-cd "$src"
-swift build --product DatalineMac "$@" 2>&1 | grep -E "error|warning: |Compiling|Build complete" || true
-bin=$(swift build --product DatalineMac --show-bin-path "$@")
-app=~/dataline-mac/dataline.app
-rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-cp "$bin/DatalineMac" "$app/Contents/MacOS/DatalineMac"
-cp Support/DatalineMac-Info.plist "$app/Contents/Info.plist"
-codesign --force --sign - "$app" >/dev/null
-echo "$app"
+  remote <<'EOF'
+cd ~/dataline-mac
+(cd src/Mac && xcodegen generate --quiet)
+xcodebuild -project src/Mac/DatalineMac.xcodeproj -scheme DatalineMac -configuration Debug \
+  -derivedDataPath DerivedData -quiet CODE_SIGN_IDENTITY=- build 2>&1 | grep -E "error|warning: " || true
+app=$PWD/DerivedData/Build/Products/Debug/dataline.app
+codesign --force --sign - --entitlements src/Mac/Support/DatalineMac.entitlements "$app"
+rm -rf ~/dataline-mac/dataline.app
+ditto "$app" ~/dataline-mac/dataline.app
+echo ~/dataline-mac/dataline.app
 EOF
 }
 
 launch() {
   remote "$@" <<'EOF'
-pkill -x DatalineMac || true
+pkill -x dataline || true
 sleep 1
 open ~/dataline-mac/dataline.app --args "$@"
 EOF
 }
 
 quit() {
-  remote <<<"pkill -x DatalineMac || true"
+  remote <<<"pkill -x dataline || true"
 }
 
 screenshot() {
