@@ -126,6 +126,11 @@ enum Explain {
     static let signal = "Wi‑Fi signal strength reported by macOS. -30 is excellent, -67 is fine for calls, below -75 is weak."
     static let speed = "Downloads 25 MB from and uploads 10 MB to Cloudflare's speed test servers (speed.cloudflare.com). Uses mobile data if you're on it."
 
+    static func networkName(_ platform: Platform) -> String {
+        let system = platform == .iOS ? "iOS" : "macOS"
+        return "\(system) only tells apps the Wi‑Fi network's name after you allow Location access. dataline reads the name and never your location."
+    }
+
     static func routerDelay(_ address: String?) -> String {
         "Time for a ping to reach your router\(address.map { " (\($0))" } ?? "") and come back. The middle value of 10 pings. High here means a Wi‑Fi problem, not your provider."
     }

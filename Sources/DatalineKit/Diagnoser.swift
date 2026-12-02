@@ -7,7 +7,7 @@ public enum Diagnoser {
 
     public static func run() async -> Diagnosis {
         let path = await Probes.currentPath()
-        let link = Probes.link(of: path)
+        let link = await Probes.link(of: path)
         let gateway = Gateway.defaultIPv4()
 
         async let routerReply = routerReply(gateway)

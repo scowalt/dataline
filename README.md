@@ -59,6 +59,6 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 
 ## Known limits
 
-- The network name shows as "Wi‑Fi" until the app asks for Location access, which macOS and iOS need before they reveal it.
+- The network name shows as "Wi‑Fi" until you tap "Show network name" and allow Location access, which iOS and macOS require before they reveal it. On iPhone it also needs the Access Wi‑Fi Information entitlement, which only App Store signing adds, so simulator builds always show "Wi‑Fi".
 - iOS gives apps no Wi‑Fi signal strength.
 - Name lookups can be answered from the system cache, so a DNS outage that starts after a recent lookup may show as "Something is blocking websites".

@@ -14,9 +14,17 @@ struct DiagnosisView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(diagnosis.facts.networkName)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(diagnosis.facts.networkName)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if case .wifi(nil, _) = diagnosis.facts.link, model.location.state == .notAsked {
+                        Button("Show network name") { model.location.ask() }
+                            .font(.subheadline)
+                            .buttonStyle(.borderless)
+                        InfoButton(Explain.networkName(model.platform))
+                    }
+                }
                 Text(advice.headline)
                     .font(.title.bold())
                     .fixedSize(horizontal: false, vertical: true)

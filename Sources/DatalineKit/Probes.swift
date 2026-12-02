@@ -4,6 +4,8 @@ import Network
 
 #if os(macOS)
 import CoreWLAN
+#else
+import NetworkExtension
 #endif
 
 enum Probes {
@@ -34,21 +36,21 @@ enum Probes {
         }
     }
 
-    static func link(of path: NWPath) -> Link {
+    static func link(of path: NWPath) async -> Link {
         let physical = path.availableInterfaces.first { [.wifi, .wiredEthernet, .cellular].contains($0.type) }
         return switch physical?.type {
-        case .wifi: .wifi(name: wifiName(), signalDBm: wifiSignal())
+        case .wifi: .wifi(name: await wifiName(), signalDBm: wifiSignal())
         case .wiredEthernet: .wired
         case .cellular: .cellular
         default: path.status == .satisfied ? .other : .none
         }
     }
 
-    static func wifiName() -> String? {
+    static func wifiName() async -> String? {
         #if os(macOS)
         CWWiFiClient.shared().interface()?.ssid()
         #else
-        nil
+        await NEHotspotNetwork.fetchCurrent()?.ssid
         #endif
     }
 

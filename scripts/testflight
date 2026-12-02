@@ -68,6 +68,9 @@ write_entitlements() {
   /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team" "$output"
   plutil -replace beta-reports-active -bool YES "$output"
   plutil -replace get-task-allow -bool NO "$output"
+  if [[ $(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.networking.wifi-info" "$profile_plist" 2>/dev/null) == true ]]; then
+    /usr/libexec/PlistBuddy -c "Add :com.apple.developer.networking.wifi-info bool true" "$output"
+  fi
 }
 
 work=

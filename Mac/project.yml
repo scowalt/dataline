@@ -36,6 +36,8 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSUIElement: true
         ITSAppUsesNonExemptEncryption: false
+        NSLocationUsageDescription: "dataline uses Location access only to read the name of the Wi‑Fi network you're on. It never reads or stores where you are."
+        NSLocationWhenInUseUsageDescription: "dataline uses Location access only to read the name of the Wi‑Fi network you're on. It never reads or stores where you are."
         NSAppTransportSecurity:
           NSExceptionDomains:
             captive.apple.com:
@@ -49,6 +51,7 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        com.apple.security.personal-information.location: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.scowalt.dataline

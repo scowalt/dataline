@@ -16,6 +16,7 @@ public final class AppModel {
     public private(set) var isChecking = false
     public private(set) var speed: SpeedPhase = .idle
     public let platform: Platform
+    public let location = LocationAccess()
     private let sample: Sample?
     private var recheckQueued = false
 
@@ -23,6 +24,9 @@ public final class AppModel {
         self.platform = platform
         let demo = arguments.firstIndex(of: "-demo").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         sample = demo.flatMap(Sample.init(rawValue:))
+        location.whenChanged { [weak self] in
+            Task { await self?.check() }
+        }
     }
 
     public var verdict: Verdict? { diagnosis?.verdict }
