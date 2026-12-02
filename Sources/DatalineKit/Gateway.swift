@@ -6,7 +6,9 @@ enum Gateway {
     private static let netRouteFlags: Int32 = 2
     private static let routeHasGateway: Int32 = 0x2
     private static let routeMessageHeaderSize = 92
+    private static let flagsOffset = 8
     private static let addressesOffset = 12
+    private static let interfaceScoped: Int32 = 0x1000000
     private static let destinationBit: Int32 = 0x1
     private static let gatewayBit: Int32 = 0x2
 
@@ -21,12 +23,12 @@ enum Gateway {
 
     static func parse(_ bytes: [UInt8]) -> String? {
         var offset = 0
+        var scopedFallback: String?
         while offset + routeMessageHeaderSize <= bytes.count {
             let messageLength = Int(bytes[offset]) | Int(bytes[offset + 1]) << 8
             guard messageLength > 0 else { return nil }
-            let addresses = bytes[(offset + addressesOffset)..<(offset + addressesOffset + 4)]
-                .enumerated()
-                .reduce(Int32(0)) { $0 | Int32($1.element) << (8 * Int32($1.offset)) }
+            let flags = int32(bytes, at: offset + flagsOffset)
+            let addresses = int32(bytes, at: offset + addressesOffset)
             var cursor = offset + routeMessageHeaderSize
             var destination: [UInt8]?
             var gateway: [UInt8]?
@@ -39,10 +41,16 @@ enum Gateway {
                 cursor += addressLength > 0 ? (addressLength + 3) & ~3 : 4
             }
             if destination == [0, 0, 0, 0], let gateway {
-                return gateway.map(String.init).joined(separator: ".")
+                let address = gateway.map(String.init).joined(separator: ".")
+                if flags & interfaceScoped == 0 { return address }
+                scopedFallback = scopedFallback ?? address
             }
             offset += messageLength
         }
-        return nil
+        return scopedFallback
+    }
+
+    private static func int32(_ bytes: [UInt8], at offset: Int) -> Int32 {
+        bytes[offset..<(offset + 4)].enumerated().reduce(Int32(0)) { $0 | Int32($1.element) << (8 * Int32($1.offset)) }
     }
 }

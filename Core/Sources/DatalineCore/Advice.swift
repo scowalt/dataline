@@ -33,7 +33,7 @@ public struct Advice: Sendable, Equatable {
 
     public static let flushDNSCommand = "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
 
-    public init(verdict: Verdict, platform: Platform) {
+    public init(verdict: Verdict, platform: Platform, onMobileData: Bool = false) {
         let settings = platform == .iOS ? "Settings › Wi‑Fi" : "System Settings › Wi‑Fi"
         let privateAddress = Fix(
             "Turn off Private Wi‑Fi Address",
@@ -58,6 +58,11 @@ public struct Advice: Sendable, Equatable {
                     ? Fix("Turn off Airplane Mode", "Control Center, tap the plane.")
                     : Fix("Check the cable", "If you use Ethernet, unplug it and plug it back in."),
             ]
+        case .signInNeeded(let portal) where onMobileData:
+            headline = "Your carrier wants you to sign in"
+            explanation = "Mobile data works, but your carrier blocks the internet until you sign in or add data."
+            primary = Fix("Open sign‑in page", "", action: .openSignIn(portal))
+            fixes = [vpn]
         case .signInNeeded(let portal):
             headline = "This Wi‑Fi wants you to sign in"
             explanation = "The network works, but it blocks the internet until you accept its terms or log in."
@@ -70,7 +75,17 @@ public struct Advice: Sendable, Equatable {
             fixes = [
                 Fix("Turn Wi‑Fi off and on", "\(settings), switch it off, wait 5 seconds, switch it on."),
                 rejoin,
+                vpn,
                 restartRouter,
+            ]
+        case .providerDown where onMobileData:
+            headline = "Mobile data isn't reaching the internet"
+            explanation = "Your phone has a mobile connection, but nothing on the internet answers."
+            primary = Fix("Check again", "", action: .checkAgain)
+            fixes = [
+                Fix("Turn Airplane Mode on and off", "Control Center, tap the plane twice."),
+                Fix("Move to where the signal is stronger", "Near a window or outside usually helps."),
+                vpn,
             ]
         case .providerDown:
             headline = "Your router is fine. The internet past it isn't."
@@ -82,6 +97,7 @@ public struct Advice: Sendable, Equatable {
                 platform == .iOS
                     ? Fix("Use mobile data for now", "\(settings), turn Wi‑Fi off.")
                     : Fix("Use your phone's hotspot for now", "Pick your iPhone in the Wi‑Fi menu."),
+                vpn,
             ]
         case .namesNotResolving:
             headline = "Website names aren't being looked up"

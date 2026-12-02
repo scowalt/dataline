@@ -44,14 +44,15 @@ enum Ping {
         packet[2] = UInt8(sum >> 8)
         packet[3] = UInt8(sum & 0xff)
 
-        let start = DispatchTime.now()
-        let deadline = start.uptimeNanoseconds + UInt64(timeout * 1_000_000_000)
-        let sent = withUnsafePointer(to: &target) {
+        let connected = withUnsafePointer(to: &target) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                sendto(socketHandle, packet, packet.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                connect(socketHandle, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard sent == packet.count else { return nil }
+        guard connected == 0 else { return nil }
+        let start = DispatchTime.now()
+        let deadline = start.uptimeNanoseconds + UInt64(timeout * 1_000_000_000)
+        guard send(socketHandle, packet, packet.count, 0) == packet.count else { return nil }
 
         var reply = [UInt8](repeating: 0, count: 1024)
         while DispatchTime.now().uptimeNanoseconds < deadline {

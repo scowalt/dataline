@@ -13,12 +13,12 @@ public enum Verdict: Sendable, Equatable {
     public init(facts: Facts, quality: Quality?) {
         if facts.link == .none {
             self = .offline
-        } else if facts.captive.saysPortal {
+        } else if facts.portalBlocksWebsites {
             self = .signInNeeded(portal: facts.captive.portalURL)
         } else if facts.websites.anySucceeded {
             self = quality?.grade == .poor ? .slow : .working
         } else if !facts.internetByAddress.anySucceeded {
-            self = if case .answered = facts.router { .providerDown } else { .routerSilent }
+            self = facts.router == .silent && !facts.names.anySucceeded ? .routerSilent : .providerDown
         } else if !facts.names.anySucceeded {
             self = .namesNotResolving
         } else {
@@ -69,5 +69,13 @@ extension Verdict {
         let brokenIndex = order.firstIndex(of: broken)!
         if index < brokenIndex { return .ok }
         return index == brokenIndex ? .broken : .unchecked
+    }
+}
+
+extension Facts {
+    var portalBlocksWebsites: Bool {
+        let someWebsitesFail = websites.succeeded < websites.attempted
+        let redirectedWhileAllFail = captive.portalURL != nil && !websites.anySucceeded
+        return (captive.mostSayPortal && someWebsitesFail) || redirectedWhileAllFail
     }
 }

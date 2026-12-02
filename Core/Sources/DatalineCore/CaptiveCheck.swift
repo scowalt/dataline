@@ -23,7 +23,11 @@ public enum CaptiveEndpoint: String, Sendable, CaseIterable {
 
     public func classify(status: Int, location: String?, body: Data) -> CaptiveResult {
         if (300...399).contains(status) {
-            return .portal(location.flatMap { URL(string: $0, relativeTo: url)?.absoluteURL })
+            let target = location.flatMap { URL(string: $0, relativeTo: url)?.absoluteURL }
+            return .portal(target.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil })
+        }
+        if status >= 400 {
+            return .unreachable
         }
         let text = String(decoding: body, as: UTF8.self)
         let expected = switch self {
@@ -62,5 +66,5 @@ extension [CaptiveCheck] {
         lazy.compactMap { if case .portal(let url) = $0.result { url } else { nil } }.first
     }
 
-    var saysPortal: Bool { portalVotes >= Self.votesForPortal }
+    var mostSayPortal: Bool { portalVotes >= Self.votesForPortal }
 }

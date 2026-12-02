@@ -9,7 +9,7 @@ struct DiagnosisView: View {
     let copyReport: () -> Void
 
     private var verdict: Verdict { diagnosis.verdict }
-    private var advice: Advice { Advice(verdict: verdict, platform: model.platform) }
+    private var advice: Advice { Advice(verdict: verdict, platform: model.platform, onMobileData: diagnosis.facts.link == .cellular) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

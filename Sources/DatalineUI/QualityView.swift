@@ -86,6 +86,12 @@ struct InfoButton: View {
     let text: String
     @State private var shown = false
 
+    #if os(iOS)
+    static let hitSize: CGFloat = 28
+    #else
+    static let hitSize: CGFloat = 0
+    #endif
+
     init(_ text: String) {
         self.text = text
     }
@@ -95,7 +101,7 @@ struct InfoButton: View {
             Image(systemName: "questionmark.circle")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .frame(minWidth: 28, minHeight: 28)
+                .frame(minWidth: InfoButton.hitSize, minHeight: InfoButton.hitSize)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

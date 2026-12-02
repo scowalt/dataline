@@ -9,16 +9,16 @@ import CoreWLAN
 enum Probes {
     static let probeTimeout: TimeInterval = 5
 
-    static let session: URLSession = {
+    static func makeSession(bypassingProxy: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = probeTimeout
         configuration.timeoutIntervalForResource = probeTimeout
-        configuration.connectionProxyDictionary = [:]
+        if bypassingProxy { configuration.connectionProxyDictionary = [:] }
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration)
-    }()
+    }
 
     static func currentPath() async -> NWPath {
         await withCheckedContinuation { continuation in
@@ -64,6 +64,8 @@ enum Probes {
     static func captive(_ endpoint: CaptiveEndpoint) async -> CaptiveCheck {
         var request = URLRequest(url: endpoint.url)
         request.setValue("close", forHTTPHeaderField: "Connection")
+        let session = makeSession(bypassingProxy: true)
+        defer { session.finishTasksAndInvalidate() }
         do {
             let (body, response) = try await session.data(for: request, delegate: NoRedirects())
             guard let http = response as? HTTPURLResponse else {
@@ -79,26 +81,19 @@ enum Probes {
     static let lookupNames = ["apple.com", "cloudflare.com", "google.com"]
 
     static func resolves(_ name: String) async -> Bool {
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask {
-                await withCheckedContinuation { continuation in
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        var hints = addrinfo()
-                        hints.ai_socktype = SOCK_STREAM
-                        var result: UnsafeMutablePointer<addrinfo>?
-                        let status = getaddrinfo(name, "443", &hints, &result)
-                        if let result { freeaddrinfo(result) }
-                        continuation.resume(returning: status == 0)
-                    }
-                }
+        await withCheckedContinuation { continuation in
+            let once = Once()
+            DispatchQueue.global(qos: .userInitiated).async {
+                var hints = addrinfo()
+                hints.ai_socktype = SOCK_STREAM
+                var result: UnsafeMutablePointer<addrinfo>?
+                let status = getaddrinfo(name, "443", &hints, &result)
+                if let result { freeaddrinfo(result) }
+                if once.claim() { continuation.resume(returning: status == 0) }
             }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(probeTimeout))
-                return false
+            DispatchQueue.global().asyncAfter(deadline: .now() + probeTimeout) {
+                if once.claim() { continuation.resume(returning: false) }
             }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
         }
     }
 
@@ -135,6 +130,8 @@ enum Probes {
     ]
 
     static func loads(_ url: URL) async -> Bool {
+        let session = makeSession(bypassingProxy: false)
+        defer { session.finishTasksAndInvalidate() }
         do {
             let (_, response) = try await session.data(for: URLRequest(url: url), delegate: NoRedirects())
             guard let http = response as? HTTPURLResponse else { return false }

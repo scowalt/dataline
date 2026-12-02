@@ -45,6 +45,7 @@ public final class AppModel {
     }
 
     public func checkIfOlder(than seconds: TimeInterval) async {
+        guard !isChecking else { return }
         guard let checkedAt = diagnosis?.checkedAt, Date().timeIntervalSince(checkedAt) < seconds else {
             await check()
             return
@@ -54,7 +55,7 @@ public final class AppModel {
     public func watchNetwork() async {
         await check()
         for await _ in PathChanges.stream() {
-            speed = .idle
+            if speed != .running { speed = .idle }
             try? await Task.sleep(for: .seconds(1))
             await check()
         }

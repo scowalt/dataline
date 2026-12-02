@@ -3,7 +3,7 @@ import Network
 
 public enum PathChanges {
     public static func stream() -> AsyncStream<Void> {
-        AsyncStream { continuation in
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let monitor = NWPathMonitor()
             let first = Once()
             monitor.pathUpdateHandler = { _ in

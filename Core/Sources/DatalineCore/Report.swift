@@ -14,7 +14,7 @@ public struct Diagnosis: Sendable, Equatable {
     public var verdict: Verdict { Verdict(facts: facts, quality: quality) }
 
     public func report(platform: Platform) -> String {
-        let advice = Advice(verdict: verdict, platform: platform)
+        let advice = Advice(verdict: verdict, platform: platform, onMobileData: facts.link == .cellular)
         var lines = [
             "dataline report",
             "Checked: \(checkedAt.formatted(.iso8601))",

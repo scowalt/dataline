@@ -45,6 +45,26 @@ func facts(
         #expect(Verdict(facts: facts(captive: [.portal(portal), .portal(portal), .portal(portal)], websites: 1), quality: nil) == .signInNeeded(portal: portal))
     }
 
+    @Test func portalVotesAreIgnoredWhenEveryWebsiteLoads() {
+        #expect(Verdict(facts: facts(captive: [.portal(nil), .portal(nil), .open]), quality: nil) == .working)
+    }
+
+    @Test func oneRedirectWhileEverythingElseFailsNeedsSignIn() {
+        let partial = facts(captive: [.open, .portal(portal), .unreachable], names: 3, byAddress: 0, websites: 0)
+        #expect(Verdict(facts: partial, quality: nil) == .signInNeeded(portal: portal))
+    }
+
+    @Test func silentRouterThatForwardsLookupsIsNotBlamed() {
+        let down = facts(router: .silent, captive: [.unreachable, .unreachable, .unreachable], names: 2, byAddress: 0, websites: 0)
+        #expect(Verdict(facts: down, quality: nil) == .providerDown)
+    }
+
+    @Test func noRouterAddressIsNotBlamedOnTheRouter() {
+        let down = facts(link: .cellular, router: .noGateway, captive: [.unreachable, .unreachable, .unreachable], names: 0, byAddress: 0, websites: 0)
+        #expect(Verdict(facts: down, quality: nil) == .providerDown)
+        #expect(Advice(verdict: .providerDown, platform: .iOS, onMobileData: true).headline == "Mobile data isn't reaching the internet")
+    }
+
     @Test func routerAnswersButNothingPastItIsProviderDown() {
         let down = facts(captive: [.unreachable, .unreachable, .unreachable], names: 0, byAddress: 0, websites: 0)
         #expect(Verdict(facts: down, quality: nil) == .providerDown)
@@ -107,6 +127,16 @@ func facts(
 
     @Test func redirectIsAPortalWithAnAbsoluteURL() {
         #expect(CaptiveEndpoint.google.classify(status: 302, location: "/login?x=1", body: Data()) == .portal(URL(string: "http://connectivitycheck.gstatic.com/login?x=1")!))
+    }
+
+    @Test func redirectToANonWebSchemeKeepsNoURL() {
+        #expect(CaptiveEndpoint.apple.classify(status: 302, location: "javascript:alert(1)", body: Data()) == .portal(nil))
+        #expect(CaptiveEndpoint.apple.classify(status: 302, location: "tel:5551234", body: Data()) == .portal(nil))
+    }
+
+    @Test func errorStatusIsUnreachableNotAPortal() {
+        #expect(CaptiveEndpoint.apple.classify(status: 403, location: nil, body: Data("Blocked".utf8)) == .unreachable)
+        #expect(CaptiveEndpoint.google.classify(status: 503, location: nil, body: Data()) == .unreachable)
     }
 
     @Test func replacedContentIsAPortal() {
