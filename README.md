@@ -41,7 +41,7 @@ scripts/sim run -demo signIn # a fixed sample: working, signIn, offline, provide
 scripts/mac run              # Mac menu bar app on minith
 ```
 
-`scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine.
+`scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine. Run `scripts/sim shutdown` when you finish with the simulator. Each booted simulator runs over 150 processes on the Mac, and a few left running use up the per-user process limit on minith, which then refuses every SSH command.
 
 ## TestFlight
 
