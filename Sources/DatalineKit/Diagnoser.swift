@@ -5,7 +5,7 @@ import Network
 public enum Diagnoser {
     static let pingCount = 10
 
-    public static func run() async -> Diagnosis {
+    public static func facts() async -> Facts {
         let path = await Probes.currentPath()
         let link = await Probes.link(of: path)
         let gateway = Gateway.defaultIPv4()
@@ -16,7 +16,7 @@ public enum Diagnoser {
         async let byAddress = tally(Probes.internetAddresses, Probes.connects)
         async let websites = tally(Probes.websites, Probes.loads)
 
-        let facts = await Facts(
+        return await Facts(
             link: link,
             gatewayAddress: gateway,
             router: routerReply,
@@ -25,9 +25,6 @@ public enum Diagnoser {
             internetByAddress: byAddress,
             websites: websites
         )
-
-        let quality = Verdict(facts: facts, quality: nil).isWorking ? await measureQuality(gateway: gateway) : nil
-        return Diagnosis(facts: facts, quality: quality, checkedAt: Date())
     }
 
     static func routerReply(_ gateway: String?) async -> RouterReply {
@@ -38,7 +35,7 @@ public enum Diagnoser {
         return .silent
     }
 
-    static func measureQuality(gateway: String?) async -> Quality {
+    public static func measureQuality(gateway: String?) async -> Quality {
         async let router = gatewaySeries(gateway)
         async let internet = Ping.series(Probes.internetAddresses[0], count: pingCount)
         return await Quality(router: LatencyStats(samples: router), internet: LatencyStats(samples: internet))

@@ -15,9 +15,10 @@ enum Ping {
 
     static func series(_ address: String, count: Int) async -> [Double?] {
         var samples: [Double?] = []
+        let start = ContinuousClock.now
         for sequence in 0..<count {
+            try? await Task.sleep(until: start + .milliseconds(100 * sequence), tolerance: .zero)
             samples.append(await once(address, sequence: UInt16(sequence)))
-            try? await Task.sleep(for: .milliseconds(100))
         }
         return samples
     }
