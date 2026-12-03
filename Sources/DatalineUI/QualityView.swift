@@ -24,10 +24,11 @@ struct QualityView: View {
                 }
                 let internet = diagnosis.quality?.internet
                 let router = diagnosis.quality?.router
-                MetricRow(label: "Internet delay", value: internet.map { Diagnosis.ms($0.medianMs) }, explain: Explain.internetDelay)
-                MetricRow(label: "Jitter", value: internet.map { Diagnosis.ms($0.jitterMs) }, explain: Explain.jitter)
-                MetricRow(label: "Packet loss", value: internet.map { Diagnosis.percent($0.lossPercent) }, explain: Explain.loss)
-                MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
+                let pending = model.isMeasuringQuality
+                MetricRow(label: "Internet delay", value: internet.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.internetDelay)
+                MetricRow(label: "Jitter", value: internet.map { Diagnosis.ms($0.jitterMs) }, pending: pending, explain: Explain.jitter)
+                MetricRow(label: "Packet loss", value: internet.map { Diagnosis.percent($0.lossPercent) }, pending: pending, explain: Explain.loss)
+                MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
                 if case .wifi(_, let signal?) = diagnosis.facts.link {
                     MetricRow(label: "Wi‑Fi signal", value: "\(signal) dBm", explain: Explain.signal)
                 }
@@ -67,6 +68,7 @@ struct QualityView: View {
 struct MetricRow: View {
     let label: String
     let value: String?
+    var pending = false
     let explain: String
 
     var body: some View {
@@ -74,9 +76,13 @@ struct MetricRow: View {
             Text(label)
             InfoButton(explain)
             Spacer()
-            Text(value ?? "—")
-                .monospacedDigit()
-                .foregroundStyle(value == nil ? .secondary : .primary)
+            if value == nil && pending {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(value ?? "—")
+                    .monospacedDigit()
+                    .foregroundStyle(value == nil ? .secondary : .primary)
+            }
         }
         .padding(.vertical, 8)
     }

@@ -43,9 +43,24 @@ public final class AppModel {
         isChecking = true
         repeat {
             recheckQueued = false
-            diagnosis = await Diagnoser.run()
+            await diagnose()
         } while recheckQueued
         isChecking = false
+    }
+
+    public var isMeasuringQuality: Bool { isChecking && diagnosis?.quality == nil }
+
+    private func diagnose() async {
+        let facts = await Diagnoser.facts()
+        let checkedAt = Date()
+        let working = Verdict(facts: facts, quality: nil).isWorking
+        let showingQuality = diagnosis?.verdict.isWorking == true && diagnosis?.quality != nil
+        if !(working && showingQuality) {
+            diagnosis = Diagnosis(facts: facts, quality: nil, checkedAt: checkedAt)
+        }
+        guard working else { return }
+        let quality = await Diagnoser.measureQuality(gateway: facts.gatewayAddress)
+        diagnosis = Diagnosis(facts: facts, quality: quality, checkedAt: checkedAt)
     }
 
     public func checkIfOlder(than seconds: TimeInterval) async {
