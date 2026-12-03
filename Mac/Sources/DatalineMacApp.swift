@@ -8,19 +8,30 @@ struct DatalineMacApp: App {
     @State private var model = AppModel(platform: .macOS, arguments: ProcessInfo.processInfo.arguments)
 
     var body: some Scene {
+        Window("dataline", id: "main") {
+            home.onAppear { NSApp.activate(ignoringOtherApps: true) }
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
+
         MenuBarExtra {
-            HomeView(model: model)
-                .frame(width: 380)
-                .onAppear { Task { await model.checkIfOlder(than: 10) } }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    Task { await model.checkIfOlder(than: 5) }
-                }
+            home
         } label: {
             Image(systemName: symbol)
                 .task { await model.watchNetwork() }
                 .task { await refreshEveryMinute() }
         }
         .menuBarExtraStyle(.window)
+    }
+
+    var home: some View {
+        HomeView(model: model)
+            .frame(width: 380)
+            .onAppear { Task { await model.checkIfOlder(than: 10) } }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { await model.checkIfOlder(than: 5) }
+            }
     }
 
     var symbol: String {
