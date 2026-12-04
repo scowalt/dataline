@@ -28,7 +28,9 @@ struct QualityView: View {
                 MetricRow(label: "Internet delay", value: internet.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.internetDelay)
                 MetricRow(label: "Jitter", value: internet.map { Diagnosis.ms($0.jitterMs) }, pending: pending, explain: Explain.jitter)
                 MetricRow(label: "Packet loss", value: internet.map { Diagnosis.percent($0.lossPercent) }, pending: pending, explain: Explain.loss)
-                MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
+                if diagnosis.facts.hasRouter, router != nil || (pending && diagnosis.facts.gatewayAddress != nil) {
+                    MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
+                }
                 if case .wifi(_, let signal?) = diagnosis.facts.link {
                     MetricRow(label: "Wi‑Fi signal", value: "\(signal) dBm", explain: Explain.signal)
                 }

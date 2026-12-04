@@ -62,6 +62,18 @@ extension Verdict {
         }
     }
 
+    public func hops(for facts: Facts) -> [Hop] {
+        var result: [Hop] = [.device]
+        if facts.hasRouter || self == .routerSilent {
+            result.append(.router)
+        }
+        if case .signInNeeded = self {
+            result.append(.signIn)
+        }
+        result.append(.internet)
+        return result
+    }
+
     public func state(of hop: Hop) -> HopState {
         guard let broken = brokenHop else { return .ok }
         let order = Hop.allCases
