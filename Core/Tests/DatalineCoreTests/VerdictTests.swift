@@ -98,6 +98,32 @@ func facts(
         #expect(Hop.allCases.map(Verdict.working.state(of:)) == [.ok, .ok, .ok, .ok])
     }
 
+    @Test func mobileDataShowsOnlyDeviceAndInternetWhenNoSignIn() {
+        let mobile = facts(link: .cellular, router: .noGateway)
+        #expect(Verdict.working.hops(for: mobile) == [.device, .internet])
+        #expect(Verdict.providerDown.hops(for: mobile) == [.device, .internet])
+        #expect(Verdict.signInNeeded(portal: portal).hops(for: mobile) == [.device, .signIn, .internet])
+    }
+
+    @Test func wifiShowsRouterAndOnlyShowsSignInWhenPortalDetected() {
+        let wifi = facts()
+        #expect(Verdict.working.hops(for: wifi) == [.device, .router, .internet])
+        #expect(Verdict.routerSilent.hops(for: wifi) == [.device, .router, .internet])
+        #expect(Verdict.signInNeeded(portal: portal).hops(for: wifi) == [.device, .router, .signIn, .internet])
+    }
+
+    @Test func offlineShowsDeviceAndInternetOnly() {
+        let offline = facts(link: .none, router: .noGateway)
+        #expect(Verdict.offline.hops(for: offline) == [.device, .internet])
+    }
+
+    @Test func mobileAdviceDoesNotMentionRouter() {
+        let slow = Advice(verdict: .slow, platform: .iOS, onMobileData: true)
+        #expect(!slow.fixes.contains { $0.title.localizedCaseInsensitiveContains("router") })
+        let dns = Advice(verdict: .namesNotResolving, platform: .iOS, onMobileData: true)
+        #expect(!dns.fixes.contains { $0.title.localizedCaseInsensitiveContains("router") })
+    }
+
     @Test func signInAdviceLeadsWithTheSignInButton() {
         let advice = Advice(verdict: .signInNeeded(portal: portal), platform: .iOS)
         #expect(advice.primary?.action == .openSignIn(portal))

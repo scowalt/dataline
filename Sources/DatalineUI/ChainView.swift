@@ -2,12 +2,13 @@ import DatalineCore
 import SwiftUI
 
 struct ChainView: View {
+    let hops: [Hop]
     let verdict: Verdict
     let platform: Platform
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(Hop.allCases.enumerated()), id: \.element) { index, hop in
+            ForEach(Array(hops.enumerated()), id: \.element) { index, hop in
                 if index > 0 {
                     connector(to: verdict.state(of: hop))
                         .frame(height: 3)

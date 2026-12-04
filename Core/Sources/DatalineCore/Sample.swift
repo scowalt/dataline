@@ -2,6 +2,7 @@ import Foundation
 
 public enum Sample: String, CaseIterable, Sendable {
     case working
+    case mobile
     case signIn
     case offline
     case providerDown
@@ -28,6 +29,12 @@ public enum Sample: String, CaseIterable, Sendable {
         case .working:
             facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: open, names: all, internetByAddress: addresses, websites: all)
             quality = goodQuality
+        case .mobile:
+            facts = Facts(link: .cellular, gatewayAddress: nil, router: .noGateway, captive: open, names: all, internetByAddress: addresses, websites: all)
+            quality = Quality(
+                router: nil,
+                internet: LatencyStats(medianMs: 28, jitterMs: 8, lossPercent: 0)
+            )
         case .signIn:
             facts = Facts(
                 link: wifi,

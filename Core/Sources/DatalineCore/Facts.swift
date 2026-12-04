@@ -53,6 +53,14 @@ public struct Facts: Sendable, Equatable {
         self.websites = websites
     }
 
+    public var hasRouter: Bool {
+        switch link {
+        case .wifi, .wired: true
+        case .cellular, .none: false
+        case .other: gatewayAddress != nil || router != .noGateway
+        }
+    }
+
     public var networkName: String {
         switch link {
         case .none: "No network"
