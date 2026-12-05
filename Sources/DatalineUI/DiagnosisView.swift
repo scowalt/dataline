@@ -31,7 +31,7 @@ struct DiagnosisView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform)
+            ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform, provider: diagnosis.provider)
 
             if !advice.explanation.isEmpty {
                 Text(advice.explanation)

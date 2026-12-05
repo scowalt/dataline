@@ -125,6 +125,22 @@ enum Probes {
         return outcome
     }
 
+    static func provider() async -> Provider? {
+        let session = makeSession(bypassingProxy: false)
+        defer { session.finishTasksAndInvalidate() }
+        var request = URLRequest(url: Provider.lookupURL)
+        request.setValue("https://speed.cloudflare.com/", forHTTPHeaderField: "Referer")
+        guard let (body, _) = try? await session.data(for: request), var provider = Provider(cloudflareMeta: body) else { return nil }
+        if let url = provider.peeringDBURL, let (network, _) = try? await session.data(from: url) {
+            provider.addPeeringDB(network)
+        }
+        if let url = provider.logoURL, let (logo, response) = try? await session.data(from: url),
+           (response as? HTTPURLResponse)?.statusCode == 200 {
+            provider.logo = logo
+        }
+        return provider
+    }
+
     static func loads(_ url: URL) async -> Bool {
         let session = makeSession(bypassingProxy: false)
         defer { session.finishTasksAndInvalidate() }

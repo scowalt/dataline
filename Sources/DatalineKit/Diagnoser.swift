@@ -41,6 +41,10 @@ public enum Diagnoser {
         return await Quality(router: LatencyStats(samples: router), internet: LatencyStats(samples: internet))
     }
 
+    public static func provider() async -> Provider? {
+        await Probes.provider()
+    }
+
     static func gatewaySeries(_ gateway: String?) async -> [Double?] {
         guard let gateway else { return [] }
         return await Ping.series(gateway, count: pingCount)
