@@ -17,6 +17,7 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | Internet by address | TCP to 1.1.1.1 and 8.8.8.8 on port 443. |
 | Secure websites | HTTPS to Cloudflare, Wikipedia and Amazon's checkip. Sign‑in networks, such as United's Starlink Wi‑Fi, can let Apple's and Google's sites through before you sign in, so none of these belong to Apple or Google. |
 | Quality | 10 pings each to the router and 1.1.1.1, when the internet works. |
+| Provider | Cloudflare's `speed.cloudflare.com/meta` names the network that owns your public address, when the internet works. |
 | Speed | 25 MB down from and 10 MB up to speed.cloudflare.com, only when you tap. |
 
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.

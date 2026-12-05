@@ -24,6 +24,13 @@ struct DiagnosisView: View {
                             .buttonStyle(.borderless)
                         InfoButton(Explain.networkName(model.platform))
                     }
+                    if let provider = diagnosis.provider {
+                        Text("· \(provider.name)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        InfoButton(Explain.provider)
+                    }
                 }
                 Text(advice.headline)
                     .font(.title.bold())

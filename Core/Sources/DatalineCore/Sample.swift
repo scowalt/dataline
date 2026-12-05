@@ -25,16 +25,19 @@ public enum Sample: String, CaseIterable, Sendable {
         let checkedAt = Date(timeIntervalSince1970: 1_796_220_060)
         let facts: Facts
         var quality: Quality?
+        var provider: Provider?
         switch self {
         case .working:
             facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: open, names: all, internetByAddress: addresses, websites: all)
             quality = goodQuality
+            provider = Provider(name: "Comcast Cable Communications, LLC", asn: 7922)
         case .mobile:
             facts = Facts(link: .cellular, gatewayAddress: nil, router: .noGateway, captive: open, names: all, internetByAddress: addresses, websites: all)
             quality = Quality(
                 router: nil,
                 internet: LatencyStats(medianMs: 28, jitterMs: 8, lossPercent: 0)
             )
+            provider = Provider(name: "T-Mobile USA, Inc.", asn: 21928)
         case .signIn:
             facts = Facts(
                 link: wifi,
@@ -58,6 +61,6 @@ public enum Sample: String, CaseIterable, Sendable {
                 internet: LatencyStats(medianMs: 340, jitterMs: 62, lossPercent: 10)
             )
         }
-        return Diagnosis(facts: facts, quality: quality, checkedAt: checkedAt)
+        return Diagnosis(facts: facts, quality: quality, provider: provider, checkedAt: checkedAt)
     }
 }

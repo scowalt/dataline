@@ -125,6 +125,15 @@ enum Probes {
         return outcome
     }
 
+    static func provider() async -> Provider? {
+        let session = makeSession(bypassingProxy: false)
+        defer { session.finishTasksAndInvalidate() }
+        var request = URLRequest(url: Provider.lookupURL)
+        request.setValue("https://speed.cloudflare.com/", forHTTPHeaderField: "Referer")
+        guard let (body, _) = try? await session.data(for: request) else { return nil }
+        return Provider(cloudflareMeta: body)
+    }
+
     static func loads(_ url: URL) async -> Bool {
         let session = makeSession(bypassingProxy: false)
         defer { session.finishTasksAndInvalidate() }

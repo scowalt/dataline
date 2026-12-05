@@ -59,8 +59,9 @@ public final class AppModel {
             diagnosis = Diagnosis(facts: facts, quality: nil, checkedAt: checkedAt)
         }
         guard working else { return }
+        async let provider = Diagnoser.provider()
         let quality = await Diagnoser.measureQuality(gateway: facts.gatewayAddress)
-        diagnosis = Diagnosis(facts: facts, quality: quality, checkedAt: checkedAt)
+        diagnosis = Diagnosis(facts: facts, quality: quality, provider: await provider, checkedAt: checkedAt)
     }
 
     public func checkIfOlder(than seconds: TimeInterval) async {

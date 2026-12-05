@@ -132,6 +132,7 @@ enum Explain {
     static let jitter = "How much the internet delay changes from one ping to the next, averaged over 10 pings. High jitter makes calls choppy."
     static let loss = "Share of the 10 pings to 1.1.1.1 that never came back."
     static let signal = "Wi‑Fi signal strength reported by macOS. -30 is excellent, -67 is fine for calls, below -75 is weak."
+    static let provider = "The company your traffic reaches the internet through, as Cloudflare sees it (speed.cloudflare.com). With a VPN or iCloud Private Relay on, this is the VPN's or relay's provider."
     static let speed = "Downloads 25 MB from and uploads 10 MB to Cloudflare's speed test servers (speed.cloudflare.com). Uses mobile data if you're on it."
 
     static func networkName(_ platform: Platform) -> String {
