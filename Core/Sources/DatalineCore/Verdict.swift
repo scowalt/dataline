@@ -17,7 +17,7 @@ public enum Verdict: Sendable, Equatable {
             self = .signInNeeded(portal: facts.captive.portalURL)
         } else if facts.websites.anySucceeded {
             self = quality?.grade == .poor ? .slow : .working
-        } else if !facts.internetByAddress.anySucceeded {
+        } else if !facts.internetByAddress.anySucceeded && !facts.captive.anyOpen {
             self = facts.router == .silent && !facts.names.anySucceeded ? .routerSilent : .providerDown
         } else if !facts.names.anySucceeded {
             self = .namesNotResolving
@@ -87,7 +87,6 @@ extension Verdict {
 extension Facts {
     var portalBlocksWebsites: Bool {
         let someWebsitesFail = websites.succeeded < websites.attempted
-        let redirectedWhileAllFail = captive.portalURL != nil && !websites.anySucceeded
-        return (captive.mostSayPortal && someWebsitesFail) || redirectedWhileAllFail
+        return someWebsitesFail && (captive.severalSayPortal || captive.portalURL != nil)
     }
 }

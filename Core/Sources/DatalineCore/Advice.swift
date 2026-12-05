@@ -108,7 +108,7 @@ public struct Advice: Sendable, Equatable {
                 + (onMobileData ? [] : [restartRouter])
         case .websitesBlocked:
             headline = "Something is blocking websites"
-            explanation = "Names and addresses work, but secure websites don't load. A VPN, a proxy or a half‑finished sign‑in usually causes this."
+            explanation = "The internet answers, but secure websites don't load. A VPN, a proxy or a half‑finished sign‑in usually causes this."
             primary = Fix("Open sign‑in page", "", action: .openSignIn(nil))
             fixes = [vpn, Fix("Try another network", "If it works there, this network filters traffic.")]
         case .slow where onMobileData:

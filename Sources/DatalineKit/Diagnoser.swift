@@ -14,7 +14,7 @@ public enum Diagnoser {
         async let captive = all(CaptiveEndpoint.allCases, Probes.captive)
         async let names = tally(Probes.lookupNames, Probes.resolves)
         async let byAddress = tally(Probes.internetAddresses, Probes.connects)
-        async let websites = tally(Probes.websites, Probes.loads)
+        async let websites = tally(Websites.urls, Probes.loads)
 
         return await Facts(
             link: link,
