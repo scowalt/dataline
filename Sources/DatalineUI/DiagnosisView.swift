@@ -24,13 +24,6 @@ struct DiagnosisView: View {
                             .buttonStyle(.borderless)
                         InfoButton(Explain.networkName(model.platform))
                     }
-                    if let provider = diagnosis.provider {
-                        Text("· \(provider.name)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        InfoButton(Explain.provider)
-                    }
                 }
                 Text(advice.headline)
                     .font(.title.bold())
@@ -38,7 +31,7 @@ struct DiagnosisView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform)
+            ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform, provider: diagnosis.provider)
 
             if !advice.explanation.isEmpty {
                 Text(advice.explanation)
