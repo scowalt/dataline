@@ -125,12 +125,6 @@ enum Probes {
         return outcome
     }
 
-    static let websites = [
-        URL(string: "https://www.apple.com/library/test/success.html")!,
-        URL(string: "https://www.google.com/generate_204")!,
-        URL(string: "https://www.cloudflare.com/cdn-cgi/trace")!,
-    ]
-
     static func loads(_ url: URL) async -> Bool {
         let session = makeSession(bypassingProxy: false)
         defer { session.finishTasksAndInvalidate() }
