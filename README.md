@@ -12,10 +12,10 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | --- | --- |
 | Connected | `NWPathMonitor` interface type. On Mac, CoreWLAN adds the signal strength. |
 | Router | The default gateway from the routing table, pinged over ICMP. |
-| Sign‑in page | Plain HTTP to Apple, Google and Microsoft's connectivity URLs. Two of three redirecting or returning the wrong body means a sign‑in page. |
+| Sign‑in page | Plain HTTP to Apple, Google, Microsoft, Firefox and Ubuntu's connectivity URLs. When a secure website fails, one of them redirecting, or two returning the wrong body, means a sign‑in page. |
 | Name lookups | `getaddrinfo` for apple.com, cloudflare.com and google.com. |
 | Internet by address | TCP to 1.1.1.1 and 8.8.8.8 on port 443. |
-| Secure websites | HTTPS to Apple, Google and Cloudflare test URLs. |
+| Secure websites | HTTPS to Cloudflare, Wikipedia and Amazon's checkip. Sign‑in networks, such as United's Starlink Wi‑Fi, can let Apple's and Google's sites through before you sign in, so none of these belong to Apple or Google. |
 | Quality | 10 pings each to the router and 1.1.1.1, when the internet works. |
 | Speed | 25 MB down from and 10 MB up to speed.cloudflare.com, only when you tap. |
 
@@ -62,4 +62,5 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 - The network name shows as "Wi‑Fi" until you tap "Show network name" and allow Location access, which iOS and macOS require before they reveal it. On iPhone it also needs the Access Wi‑Fi Information entitlement, which only App Store signing adds, so simulator builds always show "Wi‑Fi".
 - iOS gives apps no Wi‑Fi signal strength.
 - macOS can hide menu bar icons behind the notch or in System Settings > Menu Bar. Opening dataline from Finder or TestFlight always shows its window, so it stays reachable.
+- A sign‑in network that lets Cloudflare, Wikipedia or Amazon through before you sign in can still look like working internet.
 - Name lookups can be answered from the system cache, so a DNS outage that starts after a recent lookup may show as "Something is blocking websites".

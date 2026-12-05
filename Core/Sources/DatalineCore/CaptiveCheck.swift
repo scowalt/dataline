@@ -4,12 +4,16 @@ public enum CaptiveEndpoint: String, Sendable, CaseIterable {
     case apple
     case google
     case microsoft
+    case firefox
+    case ubuntu
 
     public var url: URL {
         switch self {
         case .apple: URL(string: "http://captive.apple.com/hotspot-detect.html")!
         case .google: URL(string: "http://connectivitycheck.gstatic.com/generate_204")!
         case .microsoft: URL(string: "http://www.msftconnecttest.com/connecttest.txt")!
+        case .firefox: URL(string: "http://detectportal.firefox.com/success.txt")!
+        case .ubuntu: URL(string: "http://connectivity-check.ubuntu.com/")!
         }
     }
 
@@ -18,6 +22,8 @@ public enum CaptiveEndpoint: String, Sendable, CaseIterable {
         case .apple: "Apple"
         case .google: "Google"
         case .microsoft: "Microsoft"
+        case .firefox: "Firefox"
+        case .ubuntu: "Ubuntu"
         }
     }
 
@@ -34,6 +40,8 @@ public enum CaptiveEndpoint: String, Sendable, CaseIterable {
         case .apple: status == 200 && text.contains("<TITLE>Success</TITLE>")
         case .google: status == 204
         case .microsoft: status == 200 && text.hasPrefix("Microsoft Connect Test")
+        case .firefox: status == 200 && text.hasPrefix("success")
+        case .ubuntu: status == 204
         }
         return expected ? .open : .portal(nil)
     }
@@ -66,5 +74,7 @@ extension [CaptiveCheck] {
         lazy.compactMap { if case .portal(let url) = $0.result { url } else { nil } }.first
     }
 
-    var mostSayPortal: Bool { portalVotes >= Self.votesForPortal }
+    var severalSayPortal: Bool { portalVotes >= Self.votesForPortal }
+
+    var anyOpen: Bool { contains { $0.result == .open } }
 }

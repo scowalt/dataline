@@ -46,6 +46,10 @@ targets:
               NSExceptionAllowsInsecureHTTPLoads: true
             www.msftconnecttest.com:
               NSExceptionAllowsInsecureHTTPLoads: true
+            detectportal.firefox.com:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            connectivity-check.ubuntu.com:
+              NSExceptionAllowsInsecureHTTPLoads: true
     entitlements:
       path: Support/DatalineMac.entitlements
       properties:

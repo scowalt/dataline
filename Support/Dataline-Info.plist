@@ -18,6 +18,10 @@
 			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
 			<key>www.msftconnecttest.com</key>
 			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+			<key>detectportal.firefox.com</key>
+			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+			<key>connectivity-check.ubuntu.com</key>
+			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
 		</dict>
 	</dict>
 </dict>

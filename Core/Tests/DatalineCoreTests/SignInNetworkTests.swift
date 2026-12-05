@@ -44,6 +44,11 @@ struct SignInNetwork {
         #expect(Verdict(facts: network.facts, quality: nil) == .signInNeeded(portal: unitedPortal))
     }
 
+    @Test func networkThatAlsoLetsOneSecureSiteAndOneCheckThroughNeedsSignIn() {
+        let network = SignInNetwork(letsThrough: messagingAndDeviceChecks + ["cloudflare.com", "detectportal.firefox.com"], redirectsTo: unitedPortal)
+        #expect(Verdict(facts: network.facts, quality: nil) == .signInNeeded(portal: unitedPortal))
+    }
+
     @Test func networkThatSilentlyHoldsOtherSitesOffersTheSignInPage() {
         let network = SignInNetwork(letsThrough: messagingAndDeviceChecks, redirectsTo: nil)
         let verdict = Verdict(facts: network.facts, quality: nil)
