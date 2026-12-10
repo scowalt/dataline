@@ -24,10 +24,13 @@ struct QualityView: View {
                 }
                 let internet = diagnosis.quality?.internet
                 let router = diagnosis.quality?.router
-                MetricRow(label: "Internet delay", value: internet.map { Diagnosis.ms($0.medianMs) }, explain: Explain.internetDelay)
-                MetricRow(label: "Jitter", value: internet.map { Diagnosis.ms($0.jitterMs) }, explain: Explain.jitter)
-                MetricRow(label: "Packet loss", value: internet.map { Diagnosis.percent($0.lossPercent) }, explain: Explain.loss)
-                MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
+                let pending = model.isMeasuringQuality
+                MetricRow(label: "Internet delay", value: internet.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.internetDelay)
+                MetricRow(label: "Jitter", value: internet.map { Diagnosis.ms($0.jitterMs) }, pending: pending, explain: Explain.jitter)
+                MetricRow(label: "Packet loss", value: internet.map { Diagnosis.percent($0.lossPercent) }, pending: pending, explain: Explain.loss)
+                if diagnosis.facts.hasRouter, router != nil || (pending && diagnosis.facts.gatewayAddress != nil) {
+                    MetricRow(label: "Router delay", value: router.map { Diagnosis.ms($0.medianMs) }, pending: pending, explain: Explain.routerDelay(diagnosis.facts.gatewayAddress))
+                }
                 if case .wifi(_, let signal?) = diagnosis.facts.link {
                     MetricRow(label: "Wi‑Fi signal", value: "\(signal) dBm", explain: Explain.signal)
                 }
@@ -67,6 +70,7 @@ struct QualityView: View {
 struct MetricRow: View {
     let label: String
     let value: String?
+    var pending = false
     let explain: String
 
     var body: some View {
@@ -74,9 +78,13 @@ struct MetricRow: View {
             Text(label)
             InfoButton(explain)
             Spacer()
-            Text(value ?? "—")
-                .monospacedDigit()
-                .foregroundStyle(value == nil ? .secondary : .primary)
+            if value == nil && pending {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(value ?? "—")
+                    .monospacedDigit()
+                    .foregroundStyle(value == nil ? .secondary : .primary)
+            }
         }
         .padding(.vertical, 8)
     }
@@ -125,6 +133,11 @@ enum Explain {
     static let loss = "Share of the 10 pings to 1.1.1.1 that never came back."
     static let signal = "Wi‑Fi signal strength reported by macOS. -30 is excellent, -67 is fine for calls, below -75 is weak."
     static let speed = "Downloads 25 MB from and uploads 10 MB to Cloudflare's speed test servers (speed.cloudflare.com). Uses mobile data if you're on it."
+
+    static func networkName(_ platform: Platform) -> String {
+        let system = platform == .iOS ? "iOS" : "macOS"
+        return "\(system) only tells apps the Wi‑Fi network's name after you allow Location access. dataline reads the name and never your location."
+    }
 
     static func routerDelay(_ address: String?) -> String {
         "Time for a ping to reach your router\(address.map { " (\($0))" } ?? "") and come back. The middle value of 10 pings. High here means a Wi‑Fi problem, not your provider."

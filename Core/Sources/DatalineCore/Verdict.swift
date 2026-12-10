@@ -17,7 +17,7 @@ public enum Verdict: Sendable, Equatable {
             self = .signInNeeded(portal: facts.captive.portalURL)
         } else if facts.websites.anySucceeded {
             self = quality?.grade == .poor ? .slow : .working
-        } else if !facts.internetByAddress.anySucceeded {
+        } else if !facts.internetByAddress.anySucceeded && !facts.captive.anyOpen {
             self = facts.router == .silent && !facts.names.anySucceeded ? .routerSilent : .providerDown
         } else if !facts.names.anySucceeded {
             self = .namesNotResolving
@@ -62,6 +62,18 @@ extension Verdict {
         }
     }
 
+    public func hops(for facts: Facts) -> [Hop] {
+        var result: [Hop] = [.device]
+        if facts.hasRouter || self == .routerSilent {
+            result.append(.router)
+        }
+        if case .signInNeeded = self {
+            result.append(.signIn)
+        }
+        result.append(.internet)
+        return result
+    }
+
     public func state(of hop: Hop) -> HopState {
         guard let broken = brokenHop else { return .ok }
         let order = Hop.allCases
@@ -75,7 +87,6 @@ extension Verdict {
 extension Facts {
     var portalBlocksWebsites: Bool {
         let someWebsitesFail = websites.succeeded < websites.attempted
-        let redirectedWhileAllFail = captive.portalURL != nil && !websites.anySucceeded
-        return (captive.mostSayPortal && someWebsitesFail) || redirectedWhileAllFail
+        return someWebsitesFail && (captive.severalSayPortal || captive.portalURL != nil)
     }
 }

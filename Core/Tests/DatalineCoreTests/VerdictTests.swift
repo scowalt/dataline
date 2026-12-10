@@ -98,6 +98,32 @@ func facts(
         #expect(Hop.allCases.map(Verdict.working.state(of:)) == [.ok, .ok, .ok, .ok])
     }
 
+    @Test func mobileDataShowsOnlyDeviceAndInternetWhenNoSignIn() {
+        let mobile = facts(link: .cellular, router: .noGateway)
+        #expect(Verdict.working.hops(for: mobile) == [.device, .internet])
+        #expect(Verdict.providerDown.hops(for: mobile) == [.device, .internet])
+        #expect(Verdict.signInNeeded(portal: portal).hops(for: mobile) == [.device, .signIn, .internet])
+    }
+
+    @Test func wifiShowsRouterAndOnlyShowsSignInWhenPortalDetected() {
+        let wifi = facts()
+        #expect(Verdict.working.hops(for: wifi) == [.device, .router, .internet])
+        #expect(Verdict.routerSilent.hops(for: wifi) == [.device, .router, .internet])
+        #expect(Verdict.signInNeeded(portal: portal).hops(for: wifi) == [.device, .router, .signIn, .internet])
+    }
+
+    @Test func offlineShowsDeviceAndInternetOnly() {
+        let offline = facts(link: .none, router: .noGateway)
+        #expect(Verdict.offline.hops(for: offline) == [.device, .internet])
+    }
+
+    @Test func mobileAdviceDoesNotMentionRouter() {
+        let slow = Advice(verdict: .slow, platform: .iOS, onMobileData: true)
+        #expect(!slow.fixes.contains { $0.title.localizedCaseInsensitiveContains("router") })
+        let dns = Advice(verdict: .namesNotResolving, platform: .iOS, onMobileData: true)
+        #expect(!dns.fixes.contains { $0.title.localizedCaseInsensitiveContains("router") })
+    }
+
     @Test func signInAdviceLeadsWithTheSignInButton() {
         let advice = Advice(verdict: .signInNeeded(portal: portal), platform: .iOS)
         #expect(advice.primary?.action == .openSignIn(portal))
@@ -142,6 +168,32 @@ func facts(
     @Test func replacedContentIsAPortal() {
         #expect(CaptiveEndpoint.google.classify(status: 200, location: nil, body: Data("<html>Welcome</html>".utf8)) == .portal(nil))
         #expect(CaptiveEndpoint.microsoft.classify(status: 200, location: nil, body: Data("Microsoft Connect Test".utf8)) == .open)
+    }
+
+    @Test func firefoxAndUbuntuAnswersAreOpen() {
+        #expect(CaptiveEndpoint.firefox.classify(status: 200, location: nil, body: Data("success\n".utf8)) == .open)
+        #expect(CaptiveEndpoint.ubuntu.classify(status: 204, location: nil, body: Data()) == .open)
+        #expect(CaptiveEndpoint.ubuntu.classify(status: 200, location: nil, body: Data("<html>Sign in</html>".utf8)) == .portal(nil))
+    }
+
+    static let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    @Test func iPhoneAppAllowsPlainWebToEveryCheck() throws {
+        let data = try Data(contentsOf: Self.repository.appending(path: "Support/Dataline-Info.plist"))
+        let plist = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let domains = try #require((plist["NSAppTransportSecurity"] as? [String: Any])?["NSExceptionDomains"] as? [String: [String: Bool]])
+        for endpoint in CaptiveEndpoint.allCases {
+            #expect(domains[endpoint.url.host() ?? ""]?["NSExceptionAllowsInsecureHTTPLoads"] == true, "\(endpoint.label)")
+        }
+    }
+
+    @Test func macAppAllowsPlainWebToEveryCheck() throws {
+        let project = try String(contentsOf: Self.repository.appending(path: "Mac/project.yml"), encoding: .utf8)
+        let lines = project.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let allowed = Set(zip(lines, lines.dropFirst()).filter { $0.1 == "NSExceptionAllowsInsecureHTTPLoads: true" }.map { String($0.0.dropLast()) })
+        for endpoint in CaptiveEndpoint.allCases {
+            #expect(allowed.contains(endpoint.url.host() ?? ""), "\(endpoint.label)")
+        }
     }
 }
 

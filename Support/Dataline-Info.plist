@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>dataline</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>dataline uses Location access only to read the name of the Wi‑Fi network you're on. It never reads or stores where you are.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppTransportSecurity</key>
@@ -15,6 +17,10 @@
 			<key>connectivitycheck.gstatic.com</key>
 			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
 			<key>www.msftconnecttest.com</key>
+			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+			<key>detectportal.firefox.com</key>
+			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+			<key>connectivity-check.ubuntu.com</key>
 			<dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
 		</dict>
 	</dict>

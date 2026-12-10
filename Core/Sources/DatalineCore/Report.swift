@@ -3,11 +3,13 @@ import Foundation
 public struct Diagnosis: Sendable, Equatable {
     public var facts: Facts
     public var quality: Quality?
+    public var provider: Provider?
     public var checkedAt: Date
 
-    public init(facts: Facts, quality: Quality?, checkedAt: Date) {
+    public init(facts: Facts, quality: Quality?, provider: Provider? = nil, checkedAt: Date) {
         self.facts = facts
         self.quality = quality
+        self.provider = provider
         self.checkedAt = checkedAt
     }
 
@@ -29,6 +31,10 @@ public struct Diagnosis: Sendable, Equatable {
         ]
         if case .wifi(_, let signal?) = facts.link {
             lines.insert("Signal: \(signal) dBm", at: 3)
+        }
+        if let provider {
+            let asn = provider.asn.map { " (AS\($0))" } ?? ""
+            lines.insert("Provider: \(provider.name)\(asn)", at: 3)
         }
         if let internet = quality?.internet {
             lines.append("Internet latency: \(Self.ms(internet.medianMs)), jitter \(Self.ms(internet.jitterMs)), loss \(Self.percent(internet.lossPercent))")

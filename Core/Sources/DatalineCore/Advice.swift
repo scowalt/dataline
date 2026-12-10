@@ -105,12 +105,21 @@ public struct Advice: Sendable, Equatable {
             primary = Fix("Check again", "", action: .checkAgain)
             fixes = [vpn, Fix("Remove any DNS profile or custom DNS", platform == .iOS ? "Settings › General › VPN & Device Management." : "System Settings › Network › Wi‑Fi › Details › DNS.")]
                 + (platform == .macOS ? [Fix("Flush the DNS cache", "Copies the Terminal command. It asks for your password.", action: .copyFlushDNSCommand)] : [])
-                + [restartRouter]
+                + (onMobileData ? [] : [restartRouter])
         case .websitesBlocked:
             headline = "Something is blocking websites"
-            explanation = "Names and addresses work, but secure websites don't load. A VPN, a proxy or a half‑finished sign‑in usually causes this."
+            explanation = "The internet answers, but secure websites don't load. A VPN, a proxy or a half‑finished sign‑in usually causes this."
             primary = Fix("Open sign‑in page", "", action: .openSignIn(nil))
             fixes = [vpn, Fix("Try another network", "If it works there, this network filters traffic.")]
+        case .slow where onMobileData:
+            headline = "Working, but slow"
+            explanation = "You're online, but delay or dropped packets will make calls and video stutter."
+            primary = Fix("Check again", "", action: .checkAgain)
+            fixes = [
+                Fix("Move to where the signal is stronger", "Near a window or outside usually helps."),
+                Fix("Pause big downloads and backups", "Uploads like photo backup slow everything else down."),
+                Fix("Switch to Wi‑Fi if you can", "Wi‑Fi is usually steadier than mobile data for calls."),
+            ]
         case .slow:
             headline = "Working, but slow"
             explanation = "You're online, but delay or dropped packets will make calls and video stutter."

@@ -16,6 +16,7 @@ public final class AppModel {
     public private(set) var isChecking = false
     public private(set) var speed: SpeedPhase = .idle
     public let platform: Platform
+    public let location = LocationAccess()
     private let sample: Sample?
     private var recheckQueued = false
 
@@ -23,6 +24,9 @@ public final class AppModel {
         self.platform = platform
         let demo = arguments.firstIndex(of: "-demo").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         sample = demo.flatMap(Sample.init(rawValue:))
+        location.whenChanged { [weak self] in
+            Task { await self?.check() }
+        }
     }
 
     public var verdict: Verdict? { diagnosis?.verdict }
@@ -39,9 +43,25 @@ public final class AppModel {
         isChecking = true
         repeat {
             recheckQueued = false
-            diagnosis = await Diagnoser.run()
+            await diagnose()
         } while recheckQueued
         isChecking = false
+    }
+
+    public var isMeasuringQuality: Bool { isChecking && diagnosis?.quality == nil }
+
+    private func diagnose() async {
+        let facts = await Diagnoser.facts()
+        let checkedAt = Date()
+        let working = Verdict(facts: facts, quality: nil).isWorking
+        let showingQuality = diagnosis?.verdict.isWorking == true && diagnosis?.quality != nil
+        if !(working && showingQuality) {
+            diagnosis = Diagnosis(facts: facts, quality: nil, checkedAt: checkedAt)
+        }
+        guard working else { return }
+        async let provider = Diagnoser.provider()
+        let quality = await Diagnoser.measureQuality(gateway: facts.gatewayAddress)
+        diagnosis = Diagnosis(facts: facts, quality: quality, provider: await provider, checkedAt: checkedAt)
     }
 
     public func checkIfOlder(than seconds: TimeInterval) async {

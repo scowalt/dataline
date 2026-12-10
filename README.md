@@ -12,11 +12,12 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | --- | --- |
 | Connected | `NWPathMonitor` interface type. On Mac, CoreWLAN adds the signal strength. |
 | Router | The default gateway from the routing table, pinged over ICMP. |
-| Sign‑in page | Plain HTTP to Apple, Google and Microsoft's connectivity URLs. Two of three redirecting or returning the wrong body means a sign‑in page. |
+| Sign‑in page | Plain HTTP to Apple, Google, Microsoft, Firefox and Ubuntu's connectivity URLs. When a secure website fails, one of them redirecting, or two returning the wrong body, means a sign‑in page. |
 | Name lookups | `getaddrinfo` for apple.com, cloudflare.com and google.com. |
 | Internet by address | TCP to 1.1.1.1 and 8.8.8.8 on port 443. |
-| Secure websites | HTTPS to Apple, Google and Cloudflare test URLs. |
+| Secure websites | HTTPS to Cloudflare, Wikipedia and Amazon's checkip. Sign‑in networks, such as United's Starlink Wi‑Fi, can let Apple's and Google's sites through before you sign in, so none of these belong to Apple or Google. |
 | Quality | 10 pings each to the router and 1.1.1.1, when the internet works. |
+| Provider | When the internet works: Cloudflare's `speed.cloudflare.com/meta` names the network that owns your public address, PeeringDB gives its short name and website, and Google's favicon service gives its logo for the Internet step. |
 | Speed | 25 MB down from and 10 MB up to speed.cloudflare.com, only when you tap. |
 
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.
@@ -29,7 +30,7 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 | `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets. |
 | `Sources/DatalineUI` | The shared SwiftUI screen. |
 | `Sources/Dataline` | The iPhone app, built with xtool. |
-| `Sources/DatalineMac` | The Mac menu bar app. |
+| `Mac/` | The Mac menu bar app: an XcodeGen project around `Mac/Sources`. |
 | `docs/spec.md` | The product spec. |
 
 ## Build and test
@@ -41,11 +42,26 @@ scripts/sim run -demo signIn # a fixed sample: working, signIn, offline, provide
 scripts/mac run              # Mac menu bar app on minith
 ```
 
-`scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine.
+`scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine. Run `scripts/sim shutdown` when you finish with the simulator. Each booted simulator runs over 150 processes on the Mac, and a few left running use up the per-user process limit on minith, which then refuses every SSH command.
+
+## TestFlight
+
+Every push to `main`, and a scheduled run on the 1st and 15th of each month, builds both apps, signs them for the App Store and uploads them to TestFlight as App Store Connect app "dataline - Network Connectivity". The iPhone build and the Mac build share the bundle ID `com.scowalt.dataline`. `VERSION` holds the version number; the build number is the workflow run.
+
+One-time setup, with an App Store Connect team API key (App Manager role) in `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`:
+
+1. `scripts/appstore ids` registers the App ID `com.scowalt.dataline`.
+2. In App Store Connect, create the app with that bundle ID for iOS and macOS, and add yourself to an internal testing group.
+3. `scripts/appstore mac` adds macOS to the app record if it's missing.
+4. `scripts/appstore signing` writes the Apple Distribution and Mac Installer certificates and the two App Store profiles to `~/.config/dataline/signing`. It reuses a certificate whose key is already there.
+5. `scripts/appstore secrets` stores the key, certificates and profiles in the `testflight` environment, which only `main` can use.
+
+`scripts/appstore renew` repeats steps 4 and 5 when a certificate is within 30 days of expiring or a profile has changed, and prints nothing otherwise. A monthly bb automation on beegent, "dataline: renew App Store signing" in the dataline project, runs it from `origin/main` on the 3rd at 9:47 New York time and sends a push notification when it renews or fails.
 
 ## Known limits
 
-- The network name shows as "Wi‑Fi" until the app asks for Location access, which macOS and iOS need before they reveal it.
+- The network name shows as "Wi‑Fi" until you tap "Show network name" and allow Location access, which iOS and macOS require before they reveal it. On iPhone it also needs the Access Wi‑Fi Information entitlement, which only App Store signing adds, so simulator builds always show "Wi‑Fi".
 - iOS gives apps no Wi‑Fi signal strength.
+- macOS can hide menu bar icons behind the notch or in System Settings > Menu Bar. Opening dataline from Finder or TestFlight always shows its window, so it stays reachable.
+- A sign‑in network that lets Cloudflare, Wikipedia or Amazon through before you sign in can still look like working internet.
 - Name lookups can be answered from the system cache, so a DNS outage that starts after a recent lookup may show as "Something is blocking websites".
-- The Mac build is ad‑hoc signed and runs only on the Mac that built it.

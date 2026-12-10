@@ -1,13 +1,20 @@
 import DatalineCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 struct ChainView: View {
+    let hops: [Hop]
     let verdict: Verdict
     let platform: Platform
+    let provider: Provider?
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(Hop.allCases.enumerated()), id: \.element) { index, hop in
+            ForEach(Array(hops.enumerated()), id: \.element) { index, hop in
                 if index > 0 {
                     connector(to: verdict.state(of: hop))
                         .frame(height: 3)
@@ -24,20 +31,47 @@ struct ChainView: View {
     func node(_ hop: Hop) -> some View {
         let state = verdict.state(of: hop)
         return VStack(spacing: 6) {
-            Image(systemName: symbol(hop))
-                .font(.system(size: 18, weight: .medium))
+            icon(hop)
                 .foregroundStyle(state == .unchecked ? Color.secondary : Color.primary)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(state == .broken ? brokenColor.opacity(0.15) : Color.card))
                 .overlay(Circle().strokeBorder(color(state), lineWidth: 2))
                 .opacity(state == .unchecked ? 0.5 : 1)
-            Text(hop == .device ? (platform == .iOS ? "iPhone" : "Mac") : hop.label)
+            Text(label(hop))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .fixedSize()
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 60)
+        .frame(width: hop == .internet && provider != nil ? 84 : 60)
+    }
+
+    func label(_ hop: Hop) -> String {
+        switch hop {
+        case .device: platform == .iOS ? "iPhone" : "Mac"
+        case .internet: provider?.label ?? hop.label
+        default: hop.label
+        }
+    }
+
+    @ViewBuilder
+    func icon(_ hop: Hop) -> some View {
+        if hop == .internet, let logo = provider?.logo.flatMap(Self.image) {
+            logo.resizable().interpolation(.high).scaledToFit()
+                .frame(width: 26, height: 26)
+                .clipShape(.rect(cornerRadius: 6))
+        } else {
+            Image(systemName: symbol(hop)).font(.system(size: 18, weight: .medium))
+        }
+    }
+
+    static func image(_ data: Data) -> Image? {
+        #if os(iOS)
+        UIImage(data: data).map(Image.init(uiImage:))
+        #else
+        NSImage(data: data).map(Image.init(nsImage:))
+        #endif
     }
 
     @ViewBuilder
@@ -75,7 +109,9 @@ struct ChainView: View {
     }
 
     var accessibilitySummary: String {
-        guard let broken = verdict.brokenHop else { return "Every step to the internet works." }
+        guard let broken = verdict.brokenHop else {
+            return provider.map { "Every step to the internet works, through \($0.label)." } ?? "Every step to the internet works."
+        }
         return "Connection stops at \(broken.label)."
     }
 }

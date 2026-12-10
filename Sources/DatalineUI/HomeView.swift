@@ -94,7 +94,7 @@ public struct HomeView: View {
 }
 
 struct SignInPage: Identifiable {
-    static let fallback = URL(string: "http://captive.apple.com/hotspot-detect.html")!
+    static let fallback = URL(string: "http://neverssl.com")!
     var id: URL { url }
     var url: URL
 }

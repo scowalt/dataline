@@ -4,6 +4,8 @@ import Network
 
 #if os(macOS)
 import CoreWLAN
+#else
+import NetworkExtension
 #endif
 
 enum Probes {
@@ -34,21 +36,21 @@ enum Probes {
         }
     }
 
-    static func link(of path: NWPath) -> Link {
+    static func link(of path: NWPath) async -> Link {
         let physical = path.availableInterfaces.first { [.wifi, .wiredEthernet, .cellular].contains($0.type) }
         return switch physical?.type {
-        case .wifi: .wifi(name: wifiName(), signalDBm: wifiSignal())
+        case .wifi: .wifi(name: await wifiName(), signalDBm: wifiSignal())
         case .wiredEthernet: .wired
         case .cellular: .cellular
         default: path.status == .satisfied ? .other : .none
         }
     }
 
-    static func wifiName() -> String? {
+    static func wifiName() async -> String? {
         #if os(macOS)
         CWWiFiClient.shared().interface()?.ssid()
         #else
-        nil
+        await NEHotspotNetwork.fetchCurrent()?.ssid
         #endif
     }
 
@@ -123,11 +125,21 @@ enum Probes {
         return outcome
     }
 
-    static let websites = [
-        URL(string: "https://www.apple.com/library/test/success.html")!,
-        URL(string: "https://www.google.com/generate_204")!,
-        URL(string: "https://www.cloudflare.com/cdn-cgi/trace")!,
-    ]
+    static func provider() async -> Provider? {
+        let session = makeSession(bypassingProxy: false)
+        defer { session.finishTasksAndInvalidate() }
+        var request = URLRequest(url: Provider.lookupURL)
+        request.setValue("https://speed.cloudflare.com/", forHTTPHeaderField: "Referer")
+        guard let (body, _) = try? await session.data(for: request), var provider = Provider(cloudflareMeta: body) else { return nil }
+        if let url = provider.peeringDBURL, let (network, _) = try? await session.data(from: url) {
+            provider.addPeeringDB(network)
+        }
+        if let url = provider.logoURL, let (logo, response) = try? await session.data(from: url),
+           (response as? HTTPURLResponse)?.statusCode == 200 {
+            provider.logo = logo
+        }
+        return provider
+    }
 
     static func loads(_ url: URL) async -> Bool {
         let session = makeSession(bypassingProxy: false)
