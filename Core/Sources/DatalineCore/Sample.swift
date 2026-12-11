@@ -8,6 +8,8 @@ public enum Sample: String, CaseIterable, Sendable {
     case providerDown
     case names
     case slow
+    case vpn
+    case vpnBypassed
 
     public var diagnosis: Diagnosis {
         let portal = URL(string: "http://wifi.bluebottle.example/login")!
@@ -60,6 +62,17 @@ public enum Sample: String, CaseIterable, Sendable {
                 router: LatencyStats(medianMs: 38, jitterMs: 41, lossPercent: 10),
                 internet: LatencyStats(medianMs: 340, jitterMs: 62, lossPercent: 10)
             )
+        case .vpn:
+            facts = Facts(link: .wifi(name: nil, signalDBm: nil), gatewayAddress: "192.168.1.1", router: .answered(milliseconds: 8), captive: open, names: all, internetByAddress: addresses, websites: all, route: .vpn)
+            quality = Quality(
+                router: LatencyStats(medianMs: 8, jitterMs: 2, lossPercent: 0),
+                internet: LatencyStats(medianMs: 620, jitterMs: 61, lossPercent: 0)
+            )
+            provider = Provider(name: "Honest Networks, LLC", asn: 29852, city: "New York City", shortName: "Honest Networks")
+        case .vpnBypassed:
+            facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: open, names: all, internetByAddress: addresses, websites: all, route: .vpnBypassed)
+            quality = goodQuality
+            provider = Provider(name: "Comcast Cable Communications, LLC", asn: 7922, city: "Chicago")
         }
         return Diagnosis(facts: facts, quality: quality, provider: provider, checkedAt: checkedAt)
     }

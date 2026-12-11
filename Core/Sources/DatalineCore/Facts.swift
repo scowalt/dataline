@@ -36,6 +36,7 @@ public struct Facts: Sendable, Equatable {
     public var names: Tally
     public var internetByAddress: Tally
     public var websites: Tally
+    public var route: Route
 
     public init(
         link: Link,
@@ -44,7 +45,8 @@ public struct Facts: Sendable, Equatable {
         captive: [CaptiveCheck],
         names: Tally,
         internetByAddress: Tally,
-        websites: Tally
+        websites: Tally,
+        route: Route = .direct
     ) {
         self.link = link
         self.gatewayAddress = gatewayAddress
@@ -53,6 +55,7 @@ public struct Facts: Sendable, Equatable {
         self.names = names
         self.internetByAddress = internetByAddress
         self.websites = websites
+        self.route = route
     }
 
     public var hasRouter: Bool {

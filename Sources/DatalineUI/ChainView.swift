@@ -11,14 +11,13 @@ struct ChainView: View {
     let verdict: Verdict
     let platform: Platform
     let provider: Provider?
+    let route: Route
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(hops.enumerated()), id: \.element) { index, hop in
                 if index > 0 {
-                    connector(to: verdict.state(of: hop))
-                        .frame(height: 3)
-                        .padding(.top, 21)
+                    connector(to: verdict.state(of: hop), tunneled: hop == .internet && route == .vpn)
                 }
                 node(hop)
             }
@@ -37,12 +36,17 @@ struct ChainView: View {
                 .background(Circle().fill(state == .broken ? brokenColor.opacity(0.15) : Color.card))
                 .overlay(Circle().strokeBorder(color(state), lineWidth: 2))
                 .opacity(state == .unchecked ? 0.5 : 1)
-            Text(label(hop))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 1) {
+                Text(label(hop))
+                    .lineLimit(2)
+                if hop == .internet, route == .vpn, let city = provider?.city {
+                    Text(city).lineLimit(1)
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: hop == .internet && provider != nil ? 84 : 60)
     }
@@ -75,14 +79,32 @@ struct ChainView: View {
     }
 
     @ViewBuilder
-    func connector(to state: HopState) -> some View {
+    func connector(to state: HopState, tunneled: Bool) -> some View {
         switch state {
+        case .ok where tunneled:
+            Capsule().fill(Color.blue.opacity(0.15))
+                .overlay(Capsule().strokeBorder(Color.blue, lineWidth: 2))
+                .overlay {
+                    HStack(spacing: 3) {
+                        Image(systemName: "lock.fill")
+                        Text("VPN")
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.blue))
+                }
+                .frame(minWidth: 56)
+                .frame(height: 16)
+                .padding(.top, 14)
         case .ok:
-            Capsule().fill(Color.green)
+            Capsule().fill(Color.green).frame(height: 3).padding(.top, 21)
         case .broken:
             Line().stroke(brokenColor, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [5, 5]))
+                .frame(height: 3).padding(.top, 21)
         case .unchecked:
-            Capsule().fill(Color.secondary.opacity(0.3))
+            Capsule().fill(Color.secondary.opacity(0.3)).frame(height: 3).padding(.top, 21)
         }
     }
 
@@ -110,7 +132,8 @@ struct ChainView: View {
 
     var accessibilitySummary: String {
         guard let broken = verdict.brokenHop else {
-            return provider.map { "Every step to the internet works, through \($0.label)." } ?? "Every step to the internet works."
+            let vpn = route == .vpn ? " Traffic goes through a VPN." : ""
+            return (provider.map { "Every step to the internet works, through \($0.label)." } ?? "Every step to the internet works.") + vpn
         }
         return "Connection stops at \(broken.label)."
     }

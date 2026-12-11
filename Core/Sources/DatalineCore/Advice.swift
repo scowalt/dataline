@@ -33,7 +33,7 @@ public struct Advice: Sendable, Equatable {
 
     public static let flushDNSCommand = "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
 
-    public init(verdict: Verdict, platform: Platform, onMobileData: Bool = false) {
+    public init(verdict: Verdict, platform: Platform, onMobileData: Bool = false, route: Route = .direct) {
         let settings = platform == .iOS ? "Settings › Wi‑Fi" : "System Settings › Wi‑Fi"
         let privateAddress = Fix(
             "Turn off Private Wi‑Fi Address",
@@ -43,6 +43,9 @@ public struct Advice: Sendable, Equatable {
         )
         let vpn = Fix("Turn off your VPN or iCloud Private Relay", "They hide the sign‑in page and block name lookups on many public networks.")
         let rejoin = Fix("Forget this network and join again", "\(settings), forget the network, then pick it again.")
+        let vpnFirst = route == .vpn
+            ? [Fix("Turn off the VPN or exit node", "Everything you send goes to where the VPN exits before it reaches the internet. That adds delay.")]
+            : []
         let restartRouter = Fix("Restart the router", "If it's your router, unplug it for 10 seconds. Give it 2 minutes to come back.")
 
         switch verdict {
@@ -115,7 +118,7 @@ public struct Advice: Sendable, Equatable {
             headline = "Working, but slow"
             explanation = "You're online, but delay or dropped packets will make calls and video stutter."
             primary = Fix("Check again", "", action: .checkAgain)
-            fixes = [
+            fixes = vpnFirst + [
                 Fix("Move to where the signal is stronger", "Near a window or outside usually helps."),
                 Fix("Pause big downloads and backups", "Uploads like photo backup slow everything else down."),
                 Fix("Switch to Wi‑Fi if you can", "Wi‑Fi is usually steadier than mobile data for calls."),
@@ -124,7 +127,7 @@ public struct Advice: Sendable, Equatable {
             headline = "Working, but slow"
             explanation = "You're online, but delay or dropped packets will make calls and video stutter."
             primary = Fix("Check again", "", action: .checkAgain)
-            fixes = [
+            fixes = vpnFirst + [
                 Fix("Move closer to the router", "Walls and floors cut Wi‑Fi speed fast."),
                 Fix("Pause big downloads and backups", "Uploads like photo backup slow everything else down."),
                 Fix("Use the 5 GHz network if there is one", "It's faster at short range."),
