@@ -101,7 +101,7 @@ public struct Advice: Sendable, Equatable {
             ]
         case .namesNotResolving:
             headline = "Website names aren't being looked up"
-            explanation = "The internet answers, but DNS, the service that turns names like apple.com into addresses, doesn't."
+            explanation = "The internet answers, but DNS, the service that turns names like apple.com into addresses, fails for most of them."
             primary = Fix("Check again", "", action: .checkAgain)
             fixes = [vpn, Fix("Remove any DNS profile or custom DNS", platform == .iOS ? "Settings › General › VPN & Device Management." : "System Settings › Network › Wi‑Fi › Details › DNS.")]
                 + (platform == .macOS ? [Fix("Flush the DNS cache", "Copies the Terminal command. It asks for your password.", action: .copyFlushDNSCommand)] : [])

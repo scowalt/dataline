@@ -98,6 +98,7 @@ func facts(
 
     @Test func namesAndAddressesWorkButWebsitesDontIsBlocked() {
         #expect(Verdict(facts: facts(websites: 0), quality: nil) == .websitesBlocked)
+        #expect(Verdict(facts: facts(names: 2, websites: 0), quality: nil) == .websitesBlocked)
     }
 
     @Test func poorCallQualityIsSlow() {
