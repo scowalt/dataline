@@ -80,8 +80,6 @@ enum Probes {
         }
     }
 
-    static let lookupNames = ["apple.com", "cloudflare.com", "google.com"]
-
     static func resolves(_ name: String) async -> Bool {
         await withCheckedContinuation { continuation in
             let once = Once()
