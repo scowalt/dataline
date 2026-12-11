@@ -9,7 +9,7 @@ struct DiagnosisView: View {
     let copyReport: () -> Void
 
     private var verdict: Verdict { diagnosis.verdict }
-    private var advice: Advice { Advice(verdict: verdict, platform: model.platform, onMobileData: diagnosis.facts.link == .cellular) }
+    private var advice: Advice { Advice(verdict: verdict, platform: model.platform, onMobileData: diagnosis.facts.link == .cellular, route: diagnosis.facts.route) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -31,7 +31,14 @@ struct DiagnosisView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
-            ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform, provider: diagnosis.provider)
+            VStack(alignment: .leading, spacing: 10) {
+                ChainView(hops: verdict.hops(for: diagnosis.facts), verdict: verdict, platform: model.platform, provider: diagnosis.provider, route: diagnosis.facts.route)
+                if diagnosis.facts.route == .vpnBypassed {
+                    Label("VPN on, but internet traffic doesn't go through it", systemImage: "lock.open")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
 
             if !advice.explanation.isEmpty {
                 Text(advice.explanation)

@@ -3,13 +3,15 @@ import Foundation
 public struct Provider: Sendable, Equatable {
     public var name: String
     public var asn: Int?
+    public var city: String?
     public var shortName: String?
     public var website: URL?
     public var logo: Data?
 
-    public init(name: String, asn: Int?, shortName: String? = nil, website: URL? = nil, logo: Data? = nil) {
+    public init(name: String, asn: Int?, city: String? = nil, shortName: String? = nil, website: URL? = nil, logo: Data? = nil) {
         self.name = name
         self.asn = asn
+        self.city = city
         self.shortName = shortName
         self.website = website
         self.logo = logo
@@ -21,11 +23,13 @@ public struct Provider: Sendable, Equatable {
         struct Meta: Decodable {
             var asn: Int?
             var asOrganization: String?
+            var city: String?
         }
         guard let meta = try? JSONDecoder().decode(Meta.self, from: data),
               let name = meta.asOrganization?.trimmingCharacters(in: .whitespaces), !name.isEmpty
         else { return nil }
-        self.init(name: name, asn: meta.asn)
+        let city = meta.city?.trimmingCharacters(in: .whitespaces)
+        self.init(name: name, asn: meta.asn, city: city?.isEmpty == false ? city : nil)
     }
 
     public var peeringDBURL: URL? {

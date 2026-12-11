@@ -1,0 +1,42 @@
+import Foundation
+
+public struct InterfaceAddress: Sendable, Equatable {
+    public var interface: String
+    public var address: String
+
+    public init(interface: String, address: String) {
+        self.interface = interface
+        self.address = address
+    }
+
+    static let tunnelPrefixes = ["utun", "ipsec", "ppp", "tun", "tap", "wg"]
+
+    var isTunnel: Bool { Self.tunnelPrefixes.contains { interface.hasPrefix($0) } }
+
+    var isLinkLocal: Bool { address.hasPrefix("169.254.") || address.lowercased().hasPrefix("fe80:") }
+}
+
+public enum Route: Sendable, Equatable {
+    case direct
+    case vpnBypassed
+    case vpn
+
+    public init(addresses: [InterfaceAddress], internetSource: String?) {
+        let tunnels = addresses.filter { $0.isTunnel && !$0.isLinkLocal }
+        if tunnels.isEmpty {
+            self = .direct
+        } else if let internetSource, tunnels.contains(where: { $0.address == internetSource }) {
+            self = .vpn
+        } else {
+            self = .vpnBypassed
+        }
+    }
+
+    public var reportLine: String {
+        switch self {
+        case .direct: "direct"
+        case .vpnBypassed: "VPN on, internet goes direct"
+        case .vpn: "through a VPN"
+        }
+    }
+}

@@ -17,7 +17,8 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | Internet by address | TCP to 1.1.1.1 and 8.8.8.8 on port 443. |
 | Secure websites | HTTPS to Cloudflare, Wikipedia and Amazon's checkip. Sign‑in networks, such as United's Starlink Wi‑Fi, can let Apple's and Google's sites through before you sign in, so none of these belong to Apple or Google. |
 | Quality | 10 pings each to the router and 1.1.1.1, when the internet works. |
-| Provider | When the internet works: Cloudflare's `speed.cloudflare.com/meta` names the network that owns your public address, PeeringDB gives its short name and website, and Google's favicon service gives its logo for the Internet step. |
+| Provider | When the internet works: Cloudflare's `speed.cloudflare.com/meta` names the network that owns your public address, PeeringDB gives its short name and website, and Google's favicon service gives its logo for the Internet step. Through a VPN, Cloudflare's city for that address shows under it. |
+| VPN | A VPN is on when a tunnel interface (`utun`, `ipsec`, `ppp`, `tun`, `tap` or `wg`) has an address that isn't link-local. Its traffic goes through the VPN when the address the system picks to reach 1.1.1.1 belongs to that tunnel. The chain then draws the line to the provider as a VPN tunnel, and a slow verdict lists turning the VPN off first. |
 | Speed | 25 MB down from and 10 MB up to speed.cloudflare.com, only when you tap. |
 
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.
@@ -38,7 +39,7 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 ```bash
 swift test --package-path Core
 scripts/sim run              # iPhone simulator on minith
-scripts/sim run -demo signIn # a fixed sample: working, signIn, offline, providerDown, names, slow
+scripts/sim run -demo signIn # a fixed sample: working, mobile, signIn, offline, providerDown, names, slow, vpn, vpnBypassed
 scripts/mac run              # Mac menu bar app on minith
 ```
 
@@ -65,3 +66,4 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 - macOS can hide menu bar icons behind the notch or in System Settings > Menu Bar. Opening dataline from Finder or TestFlight always shows its window, so it stays reachable.
 - A sign‑in network that lets Cloudflare, Wikipedia or Amazon through before you sign in can still look like working internet.
 - Name lookups need two of the three wildcard zones up. If two operators are down at once, dataline says website names aren't being looked up.
+- dataline says "VPN", not the VPN app's name, because iOS doesn't tell other apps which VPN is on. It checks only the IPv4 route, and iCloud Private Relay, which isn't a tunnel interface, shows as direct.

@@ -23,7 +23,8 @@ public enum Diagnoser {
             captive: captive,
             names: names,
             internetByAddress: byAddress,
-            websites: websites
+            websites: websites,
+            route: Interfaces.route(to: Probes.internetAddresses[0])
         )
     }
 

@@ -16,13 +16,14 @@ public struct Diagnosis: Sendable, Equatable {
     public var verdict: Verdict { Verdict(facts: facts, quality: quality) }
 
     public func report(platform: Platform) -> String {
-        let advice = Advice(verdict: verdict, platform: platform, onMobileData: facts.link == .cellular)
+        let advice = Advice(verdict: verdict, platform: platform, onMobileData: facts.link == .cellular, route: facts.route)
         var lines = [
             "dataline report",
             "Checked: \(checkedAt.formatted(.iso8601))",
             "Network: \(facts.networkName)",
             "Verdict: \(advice.headline)",
             "",
+            "Route: \(facts.route.reportLine)",
             "Router: \(routerLine)",
             "Sign‑in check: " + facts.captive.map { "\($0.endpoint.label) \(Self.describe($0.result))" }.joined(separator: ", "),
             "Name lookups: \(facts.names.succeeded) of \(facts.names.attempted)",
@@ -34,7 +35,8 @@ public struct Diagnosis: Sendable, Equatable {
         }
         if let provider {
             let asn = provider.asn.map { " (AS\($0))" } ?? ""
-            lines.insert("Provider: \(provider.name)\(asn)", at: 3)
+            let city = provider.city.map { ", \($0)" } ?? ""
+            lines.insert("Provider: \(provider.name)\(asn)\(city)", at: 3)
         }
         if let internet = quality?.internet {
             lines.append("Internet latency: \(Self.ms(internet.medianMs)), jitter \(Self.ms(internet.jitterMs)), loss \(Self.percent(internet.lossPercent))")
