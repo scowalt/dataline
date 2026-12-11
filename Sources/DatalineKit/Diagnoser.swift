@@ -12,7 +12,7 @@ public enum Diagnoser {
 
         async let routerReply = routerReply(gateway)
         async let captive = all(CaptiveEndpoint.allCases, Probes.captive)
-        async let names = tally(Probes.lookupNames, Probes.resolves)
+        async let names = tally(FreshNames.make(), Probes.resolves)
         async let byAddress = tally(Probes.internetAddresses, Probes.connects)
         async let websites = tally(Websites.urls, Probes.loads)
 

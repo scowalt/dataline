@@ -13,7 +13,7 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | Connected | `NWPathMonitor` interface type. On Mac, CoreWLAN adds the signal strength. |
 | Router | The default gateway from the routing table, pinged over ICMP. |
 | Sign‑in page | Plain HTTP to Apple, Google, Microsoft, Firefox and Ubuntu's connectivity URLs. When a secure website fails, one of them redirecting, or two returning the wrong body, means a sign‑in page. |
-| Name lookups | `getaddrinfo` for apple.com, cloudflare.com and google.com. |
+| Name lookups | `getaddrinfo` for a new random name under each of `dnscheck.scowalt.com`, `1-1-1-1.sslip.io` and `1-1-1-1.nip.io`, which answer any name. A name nobody looked up before can't come from a cache, so each lookup proves DNS works now. The three zones have different DNS operators, so one outage still leaves 2 of 3, which counts as working. |
 | Internet by address | TCP to 1.1.1.1 and 8.8.8.8 on port 443. |
 | Secure websites | HTTPS to Cloudflare, Wikipedia and Amazon's checkip. Sign‑in networks, such as United's Starlink Wi‑Fi, can let Apple's and Google's sites through before you sign in, so none of these belong to Apple or Google. |
 | Quality | 10 pings each to the router and 1.1.1.1, when the internet works. |
@@ -64,4 +64,4 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 - iOS gives apps no Wi‑Fi signal strength.
 - macOS can hide menu bar icons behind the notch or in System Settings > Menu Bar. Opening dataline from Finder or TestFlight always shows its window, so it stays reachable.
 - A sign‑in network that lets Cloudflare, Wikipedia or Amazon through before you sign in can still look like working internet.
-- Name lookups can be answered from the system cache, so a DNS outage that starts after a recent lookup may show as "Something is blocking websites".
+- Name lookups need two of the three wildcard zones up. If two operators are down at once, dataline says website names aren't being looked up.
