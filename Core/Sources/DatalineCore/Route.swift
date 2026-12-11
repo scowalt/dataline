@@ -13,7 +13,9 @@ public struct InterfaceAddress: Sendable, Equatable {
 
     var isTunnel: Bool { Self.tunnelPrefixes.contains { interface.hasPrefix($0) } }
 
-    var isLinkLocal: Bool { address.hasPrefix("169.254.") || address.lowercased().hasPrefix("fe80:") }
+    var isIPv4: Bool { !address.contains(":") }
+
+    var isLinkLocal: Bool { address.hasPrefix("169.254.") }
 }
 
 public enum Route: Sendable, Equatable {
@@ -22,10 +24,12 @@ public enum Route: Sendable, Equatable {
     case vpn
 
     public init(addresses: [InterfaceAddress], internetSource: String?) {
-        let tunnels = addresses.filter { $0.isTunnel && !$0.isLinkLocal }
-        if tunnels.isEmpty {
+        let tunnels = addresses.filter { $0.isTunnel && $0.isIPv4 && !$0.isLinkLocal }
+        guard let internetSource, !tunnels.isEmpty else {
             self = .direct
-        } else if let internetSource, tunnels.contains(where: { $0.address == internetSource }) {
+            return
+        }
+        if tunnels.contains(where: { $0.address == internetSource }) {
             self = .vpn
         } else {
             self = .vpnBypassed

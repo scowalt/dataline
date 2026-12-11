@@ -2,8 +2,10 @@ import DatalineCore
 import Darwin
 
 enum Interfaces {
-    static func route(to internetAddress: String) -> Route {
-        Route(addresses: addresses(), internetSource: source(reaching: internetAddress))
+    static let unusedInternetAddress = "192.0.2.1"
+
+    static func route() -> Route {
+        Route(addresses: addresses(), internetSource: source(reaching: unusedInternetAddress))
     }
 
     static func addresses() -> [InterfaceAddress] {
@@ -11,7 +13,7 @@ enum Interfaces {
         guard getifaddrs(&head) == 0, let first = head else { return [] }
         defer { freeifaddrs(head) }
         return sequence(first: first) { $0.pointee.ifa_next }.compactMap { entry in
-            guard Int32(entry.pointee.ifa_flags) & IFF_UP != 0,
+            guard Int32(bitPattern: entry.pointee.ifa_flags) & IFF_UP != 0,
                   let address = entry.pointee.ifa_addr,
                   let text = numericHost(address)
             else { return nil }

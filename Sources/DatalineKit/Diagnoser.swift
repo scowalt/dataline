@@ -24,7 +24,7 @@ public enum Diagnoser {
             names: names,
             internetByAddress: byAddress,
             websites: websites,
-            route: Interfaces.route(to: Probes.internetAddresses[0])
+            route: Interfaces.route()
         )
     }
 

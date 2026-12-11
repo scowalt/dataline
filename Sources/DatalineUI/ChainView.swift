@@ -95,6 +95,7 @@ struct ChainView: View {
                     .padding(.vertical, 1)
                     .background(Capsule().fill(Color.blue))
                 }
+                .frame(minWidth: 56)
                 .frame(height: 16)
                 .padding(.top, 14)
         case .ok:

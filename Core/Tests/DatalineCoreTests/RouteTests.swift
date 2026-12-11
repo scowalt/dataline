@@ -33,8 +33,14 @@ let tailscale = [
         #expect(Route(addresses: wifiAddresses + ikev2, internetSource: "10.8.0.6") == .vpn)
     }
 
-    @Test func noRouteToTheInternetIsNotThroughTheVPN() {
-        #expect(Route(addresses: wifiAddresses + tailscale, internetSource: nil) == .vpnBypassed)
+    @Test func noRouteToTheInternetSaysNothingAboutTheVPN() {
+        #expect(Route(addresses: wifiAddresses + tailscale, internetSource: nil) == .direct)
+    }
+
+    @Test func carrierCallingTunnelsAreNotAVPN() {
+        let calling = ["ipsec0", "ipsec1"].map { InterfaceAddress(interface: $0, address: "240b:c010:801:f367:2a:e82c:5051:4c2c") }
+        let device = InterfaceAddress(interface: "utun5", address: "fd8d:2b1c:9e4a::1")
+        #expect(Route(addresses: wifiAddresses + calling + [device], internetSource: "192.168.1.23") == .direct)
     }
 
     @Test func slowThroughAVPNSaysToTurnItOffFirst() {
