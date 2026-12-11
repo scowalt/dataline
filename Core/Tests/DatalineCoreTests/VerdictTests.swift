@@ -83,8 +83,22 @@ func facts(
         #expect(Verdict(facts: facts(captive: [.unreachable, .unreachable, .unreachable], names: 0, websites: 0), quality: nil) == .namesNotResolving)
     }
 
+    @Test func mostNamesFailingIsDNSEvenWhenCachedWebsitesLoad() {
+        let passpoint = facts(link: .wifi(name: "Passpoint Secure", signalDBm: nil), captive: [.open, .open, .open, .open, .open], names: 1)
+        #expect(Verdict(facts: passpoint, quality: nil) == .namesNotResolving)
+    }
+
+    @Test func oneSlowLookupIsStillWorking() {
+        #expect(Verdict(facts: facts(names: 2), quality: nil) == .working)
+    }
+
+    @Test func mostNamesFailingWhileWebsitesFailIsDNS() {
+        #expect(Verdict(facts: facts(names: 1, websites: 0), quality: nil) == .namesNotResolving)
+    }
+
     @Test func namesAndAddressesWorkButWebsitesDontIsBlocked() {
         #expect(Verdict(facts: facts(websites: 0), quality: nil) == .websitesBlocked)
+        #expect(Verdict(facts: facts(names: 2, websites: 0), quality: nil) == .websitesBlocked)
     }
 
     @Test func poorCallQualityIsSlow() {

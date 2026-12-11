@@ -15,11 +15,11 @@ public enum Verdict: Sendable, Equatable {
             self = .offline
         } else if facts.portalBlocksWebsites {
             self = .signInNeeded(portal: facts.captive.portalURL)
-        } else if facts.websites.anySucceeded {
+        } else if facts.websites.anySucceeded && facts.names.mostSucceeded {
             self = quality?.grade == .poor ? .slow : .working
-        } else if !facts.internetByAddress.anySucceeded && !facts.captive.anyOpen {
+        } else if !facts.internetByAddress.anySucceeded && !facts.captive.anyOpen && !facts.websites.anySucceeded {
             self = facts.router == .silent && !facts.names.anySucceeded ? .routerSilent : .providerDown
-        } else if !facts.names.anySucceeded {
+        } else if !facts.names.mostSucceeded {
             self = .namesNotResolving
         } else {
             self = .websitesBlocked

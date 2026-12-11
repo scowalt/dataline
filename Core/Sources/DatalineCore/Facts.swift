@@ -24,6 +24,8 @@ public struct Tally: Sendable, Equatable {
     }
 
     public var anySucceeded: Bool { succeeded > 0 }
+
+    public var mostSucceeded: Bool { succeeded * 2 > attempted }
 }
 
 public struct Facts: Sendable, Equatable {
