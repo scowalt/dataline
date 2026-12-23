@@ -7,6 +7,12 @@ import SwiftUI
 struct DatalineMacApp: App {
     @State private var model = AppModel(platform: .macOS, arguments: ProcessInfo.processInfo.arguments)
 
+    #if DEBUG
+    init() {
+        HeadlessWatch.startIfAsked(ProcessInfo.processInfo.arguments)
+    }
+    #endif
+
     var body: some Scene {
         Window("dataline", id: "main") {
             home.onAppear { NSApp.activate(ignoringOtherApps: true) }

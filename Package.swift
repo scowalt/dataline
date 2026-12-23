@@ -15,6 +15,7 @@ let package = Package(
     ],
     products: [
         .library(name: "Dataline", targets: ["Dataline"]),
+        .library(name: "DatalineKit", targets: ["DatalineKit"]),
         .library(name: "DatalineUI", targets: ["DatalineUI"]),
     ],
     dependencies: [
