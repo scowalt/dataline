@@ -69,6 +69,7 @@ type Incident =
       EndedAt: Instant option
       Severity: Severity
       Culprit: Culprit
+      LinkLost: bool option
       During: Measure option
       After: Measure option
       Series: Sample list
@@ -260,6 +261,7 @@ let private incident (path: string) (json: Json) =
       EndedAt = nullable path instant "endedAt" json
       Severity = required path (oneOf severities) "kind" json
       Culprit = required path culprit "culprit" json
+      LinkLost = nullable path bool_ "linkLost" json
       During = nullable path measure "during" json
       After = nullable path measure "after" json
       Series = series
@@ -341,6 +343,7 @@ let private incidentJson (value: Incident) =
           "endedAt", optional instantJson value.EndedAt
           "kind", JString(nameIn severities value.Severity)
           "culprit", culpritJson value.Culprit
+          "linkLost", optional JBool value.LinkLost
           "during", optional measureJson value.During
           "after", optional measureJson value.After
           "series", JArray(value.Series |> List.map sampleJson)

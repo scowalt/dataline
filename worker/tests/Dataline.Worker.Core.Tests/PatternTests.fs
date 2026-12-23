@@ -2,9 +2,25 @@ module Dataline.Worker.Core.Tests.PatternTests
 
 open Xunit
 open Dataline.Worker.Core
-open Dataline.Worker.Core.Wording
+open Dataline.Worker.Core.Meaning
+open Dataline.Worker.Core.Report
+open Dataline.Worker.Core.Tests.Fixtures
 
-let private drop blame at : Pattern.Drop = { At = at; Blame = blame; Day = "Dec 18" }
+let private drop blame at : Pattern.Drop =
+    let culprit =
+        match blame with
+        | OnModemOrLine -> ModemOrLine None
+        | OnWifi -> WifiAtFault
+        | OnWifiOrRouter -> WifiOrRouterAtFault
+        | OnRouter
+        | OnCableOrRouter -> RouterAtFault
+        | OnIsp -> IspAtFault
+        | Unclear -> Undetermined None
+
+    { At = at
+      Meaning = meaningOf Wifi (incident culprit)
+      Day = "Dec 18" }
+
 let private drops blames = blames |> List.mapi (fun i blame -> drop blame (float i))
 
 let private titles (found: Step list) = found |> List.map (fun step -> step.Title)
@@ -26,8 +42,8 @@ let ``the contact step shows the counts it rests on`` () =
 
 [<Fact>]
 let ``one drop is not a pattern`` () =
-    Assert.Equal("One drop isn't a pattern yet.", Pattern.summary (drops [ OnModemOrLine ]))
-    Assert.Equal<string list>([ "Wait for another drop" ], titles (Pattern.steps (drops [ OnModemOrLine ])))
+    Assert.Equal<string list>([ "One drop isn't a pattern yet." ], Pattern.summary (drops [ OnModemOrLine ]))
+    Assert.False(suggestsContacting (Pattern.steps (drops [ OnModemOrLine ])))
 
 [<Fact>]
 let ``the headline counts the drops one culprit explains`` () =

@@ -11,6 +11,7 @@
     <Compile Include="WordingTests.fs" />
     <Compile Include="PatternTests.fs" />
     <Compile Include="PageTests.fs" />
+    <Compile Include="AgreementTests.fs" />
     <Compile Include="RoutingTests.fs" />
     <Compile Include="AccessTests.fs" />
     <Compile Include="ErrorTrackingTests.fs" />

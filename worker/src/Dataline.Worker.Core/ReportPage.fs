@@ -2,6 +2,7 @@ module Dataline.Worker.Core.ReportPage
 
 open Dataline.Worker.Core.Html
 open Dataline.Worker.Core.Layout
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Report
 open Dataline.Worker.Core.Time
 open Dataline.Worker.Core.Wording
@@ -25,7 +26,7 @@ let private incidentLength (incident: Incident) =
     | Some ended -> duration (ended - incident.StartedAt)
     | None -> "no end sent"
 
-let private dropList (zone: Zoned) (mixed: bool) (incidents: Incident list) =
+let private dropList (zone: Zoned) (mixed: bool) (connection: Connection) (incidents: Incident list) =
     el
         "div"
         []
@@ -37,7 +38,7 @@ let private dropList (zone: Zoned) (mixed: bool) (incidents: Incident list) =
                     yield el "span" [] [ text (exactTime (zone.At incident.StartedAt)) ]
                     yield el "span" [] [ text (severityText incident.Severity incident.During) ]
                     if mixed then
-                        yield el "span" [] [ text (label (blameOf incident.Culprit)) ]
+                        yield el "span" [] [ text (label (meaningOf connection incident).Blame) ]
                     yield el "span" [] [ text (incidentLength incident) ] ] ]
 
 let private factsTable (rows: (Node list * string) list) =
@@ -182,8 +183,8 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
     let report = view.Report
     let zone = zoned clock report.TimeZone report.StartedAt
     let finished = report.EndedAt.IsSome
-    let title = headline view.Name finished report.Incidents
-    let found = blames report.Incidents
+    let title = headline view.Name finished report.Connection report.Incidents
+    let found = blames report.Connection report.Incidents
     let mixed = found.Length > 1
 
     let explanation =
@@ -200,7 +201,8 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
         | several ->
             [ for blame in several do
                   let incidents =
-                      report.Incidents |> List.filter (fun incident -> blameOf incident.Culprit = blame)
+                      report.Incidents
+                      |> List.filter (fun incident -> (meaningOf report.Connection incident).Blame = blame)
 
                   let at =
                       incidents
@@ -212,7 +214,7 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
                   yield chainPicture (chain report blame incidents) ]
 
     let advice =
-        match steps (fun instant -> clockTime (zone.At instant)) report.Incidents with
+        match steps (fun instant -> clockTime (zone.At instant)) report.Connection report.Incidents with
         | [] -> []
         | found -> [ el "h2" [] [ text $"What to have {view.Name} do" ]; stepList found ]
 
@@ -220,7 +222,7 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
         if report.Incidents.IsEmpty then
             []
         else
-            [ el "h2" [] [ text "Drops" ]; dropList zone mixed report.Incidents ]
+            [ el "h2" [] [ text "Drops" ]; dropList zone mixed report.Connection report.Incidents ]
 
     page
         nonce

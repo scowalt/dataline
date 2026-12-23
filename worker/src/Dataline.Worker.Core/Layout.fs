@@ -1,6 +1,7 @@
 module Dataline.Worker.Core.Layout
 
 open Dataline.Worker.Core.Html
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Wording
 
 type Nav =

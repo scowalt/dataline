@@ -2,26 +2,27 @@ module Dataline.Worker.Core.Tests.WordingTests
 
 open Xunit
 open Dataline.Worker.Core.Report
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Wording
 open Dataline.Worker.Core.Tests.Fixtures
 
 [<Fact>]
 let ``the headline names the culprit and how often`` () =
     let modem = incident (ModemOrLine(Some true))
-    Assert.Equal("Sam's modem or the ISP's line cut out twice", headline "Sam" true [ modem; modem ])
-    Assert.Equal("Sam's Wi‑Fi cut out once", headline "Sam" true [ incident WifiAtFault ])
-    Assert.Equal("Sam's router was too slow for video once", headline "Sam" true [ { incident RouterAtFault with Severity = Degraded } ])
-    Assert.Equal("The ISP's network cut out once", headline "Sam" true [ incident IspAtFault ])
-    Assert.Equal("Sam's call cut out once, and the cause isn't clear", headline "Sam" true [ incident (Undetermined None) ])
-    Assert.Equal("No trouble on this call", headline "Sam" true [])
+    Assert.Equal("Sam's modem or the ISP's line cut out twice", headline "Sam" true Wifi [ modem; modem ])
+    Assert.Equal("Sam's Wi‑Fi cut out once", headline "Sam" true Wifi [ incident WifiAtFault ])
+    Assert.Equal("Sam's router was too slow for video once", headline "Sam" true Wifi [ { incident RouterAtFault with Severity = Degraded } ])
+    Assert.Equal("The ISP's network cut out once", headline "Sam" true Wifi [ incident IspAtFault ])
+    Assert.Equal("Sam's call cut out once, and the cause isn't clear", headline "Sam" true Wifi [ incident (Undetermined None) ])
+    Assert.Equal("No trouble on this call", headline "Sam" true Wifi [])
 
 [<Fact>]
 let ``different culprits are called out`` () =
-    Assert.Equal("2 drops on this call, with different causes", headline "Sam" true [ incident WifiAtFault; incident RouterAtFault ])
+    Assert.Equal("2 drops on this call, with different causes", headline "Sam" true Wifi [ incident WifiAtFault; incident RouterAtFault ])
 
     Assert.Equal(
         "2 drops on this call, not all with a clear cause",
-        headline "Sam" true [ incident WifiAtFault; incident (Undetermined None) ]
+        headline "Sam" true Wifi [ incident WifiAtFault; incident (Undetermined None) ]
     )
 
 [<Theory>]
@@ -38,7 +39,7 @@ let ``modem or line wording follows what the modem did`` (answered: string) (exp
     let drop = incident (ModemOrLine homeBox)
     Assert.Contains(expected, reason (call [ drop ]) OnModemOrLine [ drop ])
 
-let private stepsFor = steps (fun _ -> "2:14 PM")
+let private stepsFor = steps (fun _ -> "2:14 PM") Wifi
 
 let private boxes = [ "Restart"; "Check the cable"; "router"; "modem"; "Wi‑Fi" ]
 
@@ -92,7 +93,7 @@ let ``steps for two culprits are combined without repeats`` () =
 let ``only the broken part of the chain is marked`` () =
     for culprit in [ WifiAtFault; WifiOrRouterAtFault; RouterAtFault; ModemOrLine None; IspAtFault ] do
         let drop = incident culprit
-        let picture = chain (call [ drop ]) (blameOf culprit) [ drop ]
+        let picture = chain (call [ drop ]) (meaningOf Wifi drop).Blame [ drop ]
         let broken = (picture.Links |> List.filter ((=) Broken)).Length + (picture.Nodes |> List.filter (fun n -> n.Condition = Broken)).Length
         Assert.InRange(broken, 1, 2)
 
@@ -104,7 +105,7 @@ let ``only the broken part of the chain is marked`` () =
 [<Fact>]
 let ``wifiOrRouter names both and starts with the router's lights`` () =
     let drop = incident WifiOrRouterAtFault
-    Assert.Equal("Sam's Wi‑Fi or router cut out once", headline "Sam" true [ drop ])
+    Assert.Equal("Sam's Wi‑Fi or router cut out once", headline "Sam" true Wifi [ drop ])
     let why = reason (call [ drop ]) OnWifiOrRouter [ drop ]
     Assert.Contains("router restarts or loses power", why)
     Assert.Contains("Wi‑Fi itself fails", why)

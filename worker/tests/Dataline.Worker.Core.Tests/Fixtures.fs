@@ -32,6 +32,7 @@ let incident (culprit: Culprit) : Incident =
       EndedAt = Some(at "2026-12-29T19:15:41Z")
       Severity = Outage
       Culprit = culprit
+      LinkLost = None
       During =
         Some
             { WifiSignalDBm = Some -52.0
@@ -77,6 +78,7 @@ let contractBody =
     {
       "startedAt": "2026-12-29T19:14:08Z", "endedAt": "2026-12-29T19:15:41Z", "kind": "outage",
       "culprit": { "kind": "modemOrLine", "homeBoxAnswered": true, "reason": null },
+      "linkLost": false,
       "during": { "wifiSignalDBm": -52, "legs": [{ "leg": "router", "medianMs": 4, "lossPercent": 0 }] },
       "after": { "wifiSignalDBm": -52, "legs": [] },
       "series": [[-30, -52, 4, 6, 11, 18]],

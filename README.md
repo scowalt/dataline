@@ -83,7 +83,13 @@ Scott's pages sit behind Cloudflare Access, and the Worker checks the Access tok
 | `POST /v1/checkin` | `{"appVersion":"..."}` | 204 | 400, 401 |
 | `DELETE /v1/device` | | 204, and the token stops working | 401 |
 
-A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (null while the call is open), `timeZone`, `link` (`wifi`, `wired`, `other`), `vpn`, `provider` (`name`, `asn`, or null), `legs` and `incidents`. `worker/tests/worker/support/reports.ts` builds complete ones. A leg is `router`, `homeBox`, `ispEdge` or `internet`, with `address` and `answeredWhenHealthy`. An incident has `startedAt`, `endedAt`, `kind` (`outage`, `degraded`), `culprit`, `during`, `after`, `series` and `traces`. `culprit.kind` is `wifi`, `wifiOrRouter`, `router`, `modemOrLine` (with `homeBoxAnswered`), `isp` or `undetermined` (with `reason`: `noHealthyBaseline`, `routerNeverAnswered`, `ispEdgeUnknown`, `vpn`). A `series` row is `[seconds, signal dBm, router ms, homeBox ms, ispEdge ms, internet ms]`, at most 180 rows.
+A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (null while the call is open), `timeZone`, `link` (`wifi`, `wired`, `other`), `vpn`, `provider` (`name`, `asn`, or null), `legs` and `incidents`. `worker/tests/worker/support/reports.ts` builds complete ones. A leg is `router`, `homeBox`, `ispEdge` or `internet`, with `address` and `answeredWhenHealthy`. An incident has `startedAt`, `endedAt`, `kind` (`outage`, `degraded`), `culprit`, `linkLost`, `during`, `after`, `series` and `traces`. `linkLost` is true when the Mac had no Wi‑Fi or cable connection at all at the point the culprit was judged, false when it stayed connected, and null or absent when unknown. `culprit.kind` is `wifi`, `wifiOrRouter`, `router`, `modemOrLine` (with `homeBoxAnswered`), `isp` or `undetermined` (with `reason`: `noHealthyBaseline`, `routerNeverAnswered`, `ispEdgeUnknown`, `vpn`). A `series` row is `[seconds, signal dBm, router ms, homeBox ms, ispEdge ms, internet ms]`, at most 180 rows. A time must fall in the years 2000 to 2100 in UTC.
+
+The report page and the overview take the meaning of each culprit and reason from `worker/src/Dataline.Worker.Core/Meaning.fs`:
+
+- A `router` drop with `linkLost` true, or on a cable with `linkLost` unknown, is shown as "Cable or router", and the first step is the cable.
+- `modemOrLine`, `isp` and `undetermined` with `ispEdgeUnknown` count as trouble past the router. The overview suggests contacting the ISP from the third such drop.
+- The other `undetermined` reasons say what couldn't be told, and `vpn` asks for the next call without the VPN.
 
 Sending the same call again replaces it, except that a report without `endedAt` never replaces a finished one. Fields outside this list are dropped. The Wi‑Fi network's name, the Mac's public address, location, meeting details, audio and video are never part of a report.
 

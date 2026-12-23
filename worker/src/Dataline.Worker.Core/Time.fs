@@ -20,6 +20,9 @@ let private epoch = DateTime(1970, 1, 1)
 let private stamped =
     @"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$"
 
+let private earliest = (DateTime(2000, 1, 1) - epoch).TotalSeconds
+let private afterLatest = (DateTime(2101, 1, 1) - epoch).TotalSeconds
+
 let parse (stamp: string) : Instant option =
     let m = Regex.Match(stamp, stamped)
 
@@ -37,8 +40,8 @@ let parse (stamp: string) : Instant option =
                 * (int (zone.Substring(1, 2)) * 60 + int (zone.Substring(4, 2)))
 
         let valid =
-            part 1 >= 2000
-            && part 1 <= 2100
+            part 1 >= 1999
+            && part 1 <= 2101
             && part 2 >= 1
             && part 2 <= 12
             && part 3 >= 1
@@ -52,7 +55,12 @@ let parse (stamp: string) : Instant option =
             None
         else
             let wall = DateTime(part 1, part 2, part 3, part 4, part 5, part 6)
-            Some((wall - epoch).TotalSeconds - float (offsetMinutes * 60))
+            let instant = (wall - epoch).TotalSeconds - float (offsetMinutes * 60)
+
+            if instant >= earliest && instant < afterLatest then
+                Some instant
+            else
+                None
 
 let private utcParts (instant: Instant) : LocalTime =
     let moment = epoch.AddSeconds(floor instant)

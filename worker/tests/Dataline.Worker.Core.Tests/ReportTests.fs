@@ -31,6 +31,7 @@ let ``unknown fields are not kept`` () =
 [<InlineData("\"schemaVersion\": 1,", "\"schemaVersion\": 2,", "schemaVersion")>]
 [<InlineData("\"link\": \"wifi\"", "\"link\": \"satellite\"", "link")>]
 [<InlineData("\"vpn\": false", "\"vpn\": \"no\"", "vpn")>]
+[<InlineData("\"linkLost\": false", "\"linkLost\": \"no\"", "incidents[0].linkLost")>]
 [<InlineData("\"kind\": \"outage\"", "\"kind\": \"blip\"", "incidents[0].kind")>]
 [<InlineData("\"kind\": \"modemOrLine\"", "\"kind\": \"gremlins\"", "incidents[0].culprit.kind")>]
 [<InlineData("\"startedAt\": \"2026-12-29T19:00:00Z\"", "\"startedAt\": \"yesterday\"", "startedAt")>]
@@ -90,3 +91,31 @@ let ``a wifiOrRouter culprit parses and is kept`` () =
     let report = parsed (contractBody.Replace("\"kind\": \"modemOrLine\"", "\"kind\": \"wifiOrRouter\""))
     Assert.Equal(WifiOrRouterAtFault, report.Incidents.Head.Culprit)
     Assert.Equal(report, parsed (serialize report))
+
+[<Theory>]
+[<InlineData("\"linkLost\": true", "true")>]
+[<InlineData("\"linkLost\": false", "false")>]
+[<InlineData("\"linkLost\": null", "null")>]
+[<InlineData("\"other\": 1", "null")>]
+let ``linkLost is kept, and absent means unknown`` (field: string) (stored: string) =
+    let report = parsed (contractBody.Replace("\"linkLost\": false", field))
+    Assert.Contains($"\"linkLost\":{stored}", serialize report)
+    Assert.Equal(report, parsed (serialize report))
+
+[<Theory>]
+[<InlineData("2100-12-31T23:59:59-18:00")>]
+[<InlineData("2000-01-01T00:00:00+05:00")>]
+[<InlineData("2101-01-01T00:00:00Z")>]
+[<InlineData("1999-12-31T23:59:59Z")>]
+let ``a time outside the range after its offset is refused`` (stamp: string) =
+    let body = contractBody.Replace("\"startedAt\": \"2026-12-29T19:00:00Z\"", $"\"startedAt\": \"{stamp}\"")
+    Assert.Equal(Error "startedAt", parse body)
+
+[<Theory>]
+[<InlineData("2000-01-01T00:00:00Z")>]
+[<InlineData("2100-12-31T23:59:59Z")>]
+[<InlineData("1999-12-31T23:00:00-05:00")>]
+[<InlineData("2101-01-01T04:00:00+05:00")>]
+let ``a time inside the range reads back`` (stamp: string) =
+    let instant = Dataline.Worker.Core.Time.parse stamp
+    Assert.Equal(instant, Dataline.Worker.Core.Time.parse (Dataline.Worker.Core.Time.iso instant.Value))

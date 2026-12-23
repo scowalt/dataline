@@ -1,24 +1,30 @@
 module Dataline.Worker.Core.Pattern
 
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Wording
 
-type Drop = { At: Time.Instant; Blame: Blame; Day: string }
+type Drop =
+    { At: Time.Instant
+      Meaning: Meaning
+      Day: string }
 
 type Tally = (Blame * int) list
 
 let ispContactThreshold = 3
 
+let private blamed (drops: Drop list) (blame: Blame) =
+    drops |> List.filter (fun drop -> drop.Meaning.Blame = blame) |> List.length
+
 let tally (drops: Drop list) : Tally =
-    let counted blame =
-        blame, drops |> List.filter (fun drop -> drop.Blame = blame) |> List.length
+    let counted blame = blame, blamed drops blame
+    let onlyIfSeen blame = [ counted blame ] |> List.filter (fun (_, found) -> found > 0)
 
-    let known = [ OnModemOrLine; OnWifi; OnWifiOrRouter; OnRouter; OnIsp ] |> List.map counted |> List.sortByDescending snd
-    let unclear = counted Unclear
+    let known =
+        [ for blame in [ OnModemOrLine; OnWifi; OnWifiOrRouter; OnRouter; OnIsp ] -> counted blame ]
+        @ onlyIfSeen OnCableOrRouter
+        |> List.sortByDescending snd
 
-    if snd unclear > 0 then known @ [ unclear ] else known
-
-let private of_ (tally: Tally) (blame: Blame) =
-    tally |> List.tryFind (fst >> (=) blame) |> Option.map snd |> Option.defaultValue 0
+    known @ onlyIfSeen Unclear
 
 let headline (name: string) (calls: int) (drops: Drop list) =
     let total = drops.Length
@@ -30,113 +36,133 @@ let headline (name: string) (calls: int) (drops: Drop list) =
     elif total = 1 then
         "One drop so far"
     else
-        let counts = tally drops
-        let known = counts |> List.filter (fun (blame, _) -> blame <> Unclear)
-        let top, most = known |> List.maxBy snd
+        let top, most = tally drops |> List.filter (fun (blame, _) -> blame <> Unclear) |> List.maxBy snd
+        let unclear = blamed drops Unclear
 
         if most = total then
             $"All {total} of {name}'s drops were {phrase top}"
         elif most * 2 > total then
             $"{most} of {name}'s {total} drops were {phrase top}"
-        elif of_ counts Unclear * 2 > total then
-            $"The cause isn't clear for {of_ counts Unclear} of {name}'s {total} drops"
+        elif unclear * 2 > total then
+            $"The cause isn't clear for {unclear} of {name}'s {total} drops"
         else
             $"{total} drops for {name}, with no single cause"
 
-let pastRouter (counts: Tally) =
-    of_ counts OnModemOrLine + of_ counts OnIsp
+let private pastRouter (drops: Drop list) =
+    drops |> List.filter (fun drop -> drop.Meaning.Side = PastRouter) |> List.length
 
-let summary (drops: Drop list) =
-    let counts = tally drops
-    let beyond = pastRouter counts
+let summary (drops: Drop list) : string list =
+    let beyond = pastRouter drops
 
-    if drops.IsEmpty then
-        "Nothing has dropped."
-    elif beyond >= ispContactThreshold then
-        "Enough to ask the ISP to look into it."
-    elif drops.Length = 1 then
-        "One drop isn't a pattern yet."
-    elif beyond > 0 then
-        $"Not enough yet to call the ISP. That starts at {ispContactThreshold} drops past the router."
-    else
-        "Nothing so far points past the router."
+    let verdict =
+        if drops.IsEmpty then
+            Some "Nothing has dropped."
+        elif beyond >= ispContactThreshold then
+            Some "Enough to ask the ISP to look into it."
+        elif drops.Length = 1 then
+            Some "One drop isn't a pattern yet."
+        elif beyond > 0 then
+            Some $"Not enough yet to call the ISP. That starts at {ispContactThreshold} drops past the router."
+        elif drops |> List.forall (fun drop -> drop.Meaning.Side = AtHome) then
+            Some "Nothing so far points past the router."
+        else
+            None
 
-let private lastDay (blame: Blame) (drops: Drop list) =
-    drops
-    |> List.filter (fun drop -> drop.Blame = blame)
-    |> List.sortByDescending (fun drop -> drop.At)
-    |> List.tryHead
-    |> Option.map (fun drop -> drop.Day)
-    |> Option.defaultValue ""
+    let unclear =
+        drops
+        |> List.choose (fun drop -> drop.Meaning.WhyUnclear)
+        |> List.countBy id
+        |> List.map (fun (why, found) -> if drops.Length = 1 then why else $"""{count found "drop"}: {why}""")
+
+    Option.toList verdict @ unclear
+
+let private detail (fix: Fix) (found: Drop list) =
+    let day = (found |> List.maxBy (fun drop -> drop.At)).Day
+    let many = found.Length
+
+    match fix with
+    | MoveCloser ->
+        if many = 1 then $"Only if the Wi‑Fi drop on {day} happens again."
+        else $"{many} drops were on the Wi‑Fi."
+    | WatchRouterLights ->
+        let seen =
+            if many = 1 then $"For the drop on {day}."
+            else $"{many} drops were the Wi‑Fi or the router."
+
+        $"{seen} Lights that went off mean the router. Lights that stayed on mean the Wi‑Fi."
+    | TryACable ->
+        let seen =
+            if many = 1 then $"On {day} the Wi‑Fi stayed connected."
+            else $"On {many} drops the Wi‑Fi stayed connected."
+
+        $"{seen} A cable tells the Wi‑Fi and the router apart."
+    | CheckCable ->
+        if many = 1 then $"For the drop on {day}."
+        else $"{many} drops were the cable or the router."
+    | RestartRouter ->
+        if many = 1 then $"Only if the router drop on {day} happens again."
+        else $"{many} drops were the router. If it keeps dropping, replace it."
+    | CheckModemCable ->
+        if many = 1 then $"For the drop on {day}."
+        else $"{many} drops were the modem or the ISP's line."
+    | CheckOutages ->
+        if many = 1 then $"For the drop on {day}."
+        else $"{many} drops were in the ISP's network."
+    | TurnVpnOff ->
+        if many = 1 then $"A VPN hid the path on {day}."
+        else $"A VPN hid the path on {many} drops."
+    | NoteBeforeCall ->
+        if many = 1 then $"The call on {day} started with the connection already down."
+        else $"{many} drops started with the connection already down."
+    | AskIsp
+    | KeepTimes -> "Open the reports for what was known during each drop."
+
+let private contactStep (drops: Drop list) =
+    let line = blamed drops OnModemOrLine
+    let isp = blamed drops OnIsp
+    let beyond = pastRouter drops
+
+    let unplaced =
+        match beyond - line - isp with
+        | 0 -> ""
+        | found -> $", {found} at a place dataline couldn't tell"
+
+    { Title =
+        if isp > 0 && line = 0 then "Contact the ISP about outages on their side"
+        else "Contact the ISP and ask for a line check"
+      Detail =
+        $"{beyond} drops with times, all past a working router: {line} on the modem or line, {isp} in the ISP's network{unplaced}." }
 
 let steps (drops: Drop list) : Step list =
-    let counts = tally drops
-    let beyond = pastRouter counts
-    let line = of_ counts OnModemOrLine
-    let isp = of_ counts OnIsp
-    let wifi = of_ counts OnWifi
-    let router = of_ counts OnRouter
-    let either = of_ counts OnWifiOrRouter
-
     match drops with
     | [] -> [ { Title = "Nothing to do"; Detail = "No call has had trouble." } ]
-    | [ _ ] ->
-        [ { Title = "Wait for another drop"
-            Detail = "One drop isn't a pattern. The report for that call has what to try." } ]
     | _ ->
-        let ispStep =
-            if beyond >= ispContactThreshold then
-                let title =
-                    if line > 0 then "Contact the ISP and ask for a line check"
-                    else "Contact the ISP about outages on their side"
+        let beyond = pastRouter drops
 
-                [ { Title = title
-                    Detail =
-                        $"{beyond} drops with times, all past a working router: {line} on the modem or line, {isp} in the ISP's network." } ]
-            else
-                []
+        let contact = if beyond >= ispContactThreshold then [ contactStep drops ] else []
 
-        let wifiStep =
-            if wifi = 0 then
-                []
-            elif wifi = 1 then
-                [ { Title = "Sit closer to the router for calls"
-                    Detail = $"Only if the Wi‑Fi drop on {lastDay OnWifi drops} happens again." } ]
-            else
-                [ { Title = "Sit closer to the router for calls"
-                    Detail = $"{wifi} drops were on the Wi‑Fi." } ]
+        let fixes =
+            drops
+            |> List.groupBy (fun drop -> drop.Meaning.Fix)
+            |> List.filter (fun (fix, _) -> fix <> AskIsp && fix <> KeepTimes)
+            |> List.sortByDescending (fun (_, found) -> found.Length)
+            |> List.map (fun (fix, found) ->
+                { Title = (stepsFor None fix).Head.Title
+                  Detail = detail fix found })
 
-        let routerStep =
-            if router = 0 then
-                []
-            elif router = 1 then
-                [ { Title = "Restart the router"
-                    Detail = $"Only if the router drop on {lastDay OnRouter drops} happens again." } ]
-            else
-                [ { Title = "Restart the router, and replace it if it keeps dropping"
-                    Detail = $"{router} drops were the router." } ]
-
-        let eitherStep =
-            if either = 0 then
-                []
-            else
+        let wait =
+            if beyond > 0 && beyond < ispContactThreshold then
                 let seen =
-                    if either = 1 then $"The Mac lost Wi‑Fi on {lastDay OnWifiOrRouter drops}."
-                    else $"{either} drops lost Wi‑Fi with a strong signal."
+                    if drops.Length = 1 then "This drop points past the router."
+                    elif beyond = 1 then $"1 of {drops.Length} drops points past the router."
+                    else $"{beyond} of {drops.Length} drops point past the router."
 
-                [ { Title = "Watch the router's lights at the next drop"
-                    Detail = $"{seen} Lights going off mean the router. Lights staying on mean the Wi‑Fi." } ]
+                [ { Title = "No need to contact the ISP yet"
+                    Detail = $"{seen} From the third, ask the ISP to check." } ]
+            else
+                []
 
-        let homeSteps =
-            [ wifi, wifiStep; either, eitherStep; router, routerStep ]
-            |> List.sortByDescending fst
-            |> List.collect snd
-
-        match ispStep @ homeSteps with
-        | [] when beyond > 0 ->
-            [ { Title = "No need to contact the ISP yet"
-                Detail =
-                    $"{beyond} of {drops.Length} drops point past the router. From the third, ask the ISP to check." } ]
+        match contact @ fixes @ wait with
         | [] ->
             [ { Title = "Nothing to change yet"
                 Detail = "Open the reports for what was known during each drop." } ]

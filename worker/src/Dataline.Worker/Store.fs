@@ -211,13 +211,28 @@ let overview (db: Database) =
         let! devices = query db "SELECT id, name, linked_at, revoked_at, checked_in_at FROM devices" [||]
         let! calls = query db summarySql [||]
 
+        let read =
+            [ for row in calls ->
+                  Report.parse (textOf row "report")
+                  |> Result.map (fun report ->
+                      textOf row "device_id",
+                      { OverviewPage.Id = textOf row "id"
+                        OverviewPage.Report = report }) ]
+
+        let unreadable =
+            read
+            |> List.choose (fun result ->
+                match result with
+                | Error path -> Some path
+                | Ok _ -> None)
+
         let byDevice =
-            calls
-            |> List.ofArray
-            |> List.groupBy (fun row -> textOf row "device_id")
+            read
+            |> List.choose Result.toOption
+            |> List.groupBy fst
             |> Map.ofList
 
-        return
+        let views =
             [ for row in devices ->
                   let id = textOf row "id"
 
@@ -229,9 +244,9 @@ let overview (db: Database) =
                       byDevice
                       |> Map.tryFind id
                       |> Option.defaultValue []
-                      |> List.map (fun call ->
-                          { OverviewPage.Id = textOf call "id"
-                            OverviewPage.Report = parsed (textOf call "report") }) } ]
+                      |> List.map snd } ]
+
+        return views, unreadable
     }
 
 let devices (db: Database) =

@@ -4,6 +4,7 @@
     <Compile Include="Time.fs" />
     <Compile Include="Report.fs" />
     <Compile Include="Html.fs" />
+    <Compile Include="Meaning.fs" />
     <Compile Include="Wording.fs" />
     <Compile Include="Pattern.fs" />
     <Compile Include="Style.fs" />

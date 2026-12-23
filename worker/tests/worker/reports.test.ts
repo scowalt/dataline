@@ -96,6 +96,54 @@ describe("bad bodies", () => {
   });
 });
 
+describe("times", () => {
+  test.each(["2100-12-31T23:59:59-18:00", "2000-01-01T00:00:00+05:00"])("%s is out of range once its offset is applied", async (startedAt) => {
+    const id = crypto.randomUUID();
+    const response = await app.put(sam.token, id, { ...report({ drops: modemDrops }), startedAt });
+    expect(response.status).toBe(400);
+    expect(await stored(id)).toBeUndefined();
+    expect((await app.get("/")).status).toBe(200);
+  });
+
+  test("one stored row that can't be read doesn't take down the overview or the devices page", async () => {
+    const lone = await app.link("Unreadable");
+    const readable = crypto.randomUUID();
+    const unreadable = crypto.randomUUID();
+    await app.put(lone.token, readable, report({ drops: modemDrops }));
+    await app.put(lone.token, unreadable, report({ day: "2026-12-28", drops: modemDrops }));
+    await app.worker.sql(`UPDATE calls SET report = json_set(report, '$.startedAt', 'never') WHERE id = '${unreadable}'`);
+
+    const overview = await app.get("/");
+    expect(overview.status).toBe(200);
+    const html = await overview.text();
+    expect(html).toContain(`/calls/${readable}`);
+    expect(html).not.toContain(`/calls/${unreadable}`);
+    expect((await app.get("/links")).status).toBe(200);
+    const [event] = await app.sink.waitFor("/i/v0/e/", 1);
+    expect(event!.body).toContain("can't be read, the first at startedAt");
+    expect(event!.body).not.toContain("Example ISP");
+
+    await app.worker.sql(`DELETE FROM calls WHERE id = '${unreadable}'`);
+  });
+});
+
+describe("a lost cable", () => {
+  test("is kept, and both pages send Scott to the cable", async () => {
+    const wired = await app.link("Wired");
+    const id = crypto.randomUUID();
+    const drops = [{ at: 600, seconds: 40, culprit: { kind: "router" as const }, linkLost: true }];
+    expect((await app.put(wired.token, id, report({ link: "wired", drops }))).status).toBe(204);
+    expect(JSON.parse(String((await stored(id))!.report)).incidents[0].linkLost).toBe(true);
+
+    const page = await (await app.get(`/calls/${id}`)).text();
+    expect(page).toContain("Check the cable between the Mac and the router");
+    expect(page).not.toContain("still connected");
+    const overview = await (await app.get("/")).text();
+    expect(overview).toContain("Cable or router");
+    expect(overview).toContain("Check the cable between the Mac and the router");
+  });
+});
+
 describe("escaping", () => {
   const attack = `"'><script>alert(1)</script><img src=x onerror=alert(2)>`;
 

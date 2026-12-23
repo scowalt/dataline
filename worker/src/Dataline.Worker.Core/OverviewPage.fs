@@ -2,6 +2,7 @@ module Dataline.Worker.Core.OverviewPage
 
 open Dataline.Worker.Core.Html
 open Dataline.Worker.Core.Layout
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Report
 open Dataline.Worker.Core.Time
 open Dataline.Worker.Core.Wording
@@ -25,7 +26,7 @@ let private dropsOf (clock: Clock) (calls: DeviceCall list) : Pattern.Drop list 
 
         [ for incident in call.Report.Incidents ->
               { At = incident.StartedAt
-                Blame = blameOf incident.Culprit
+                Meaning = meaningOf call.Report.Connection incident
                 Day = monthDay (zone.At incident.StartedAt) } ])
 
 let private lastSeen (now: Instant) (device: DeviceView) =
@@ -97,7 +98,7 @@ let private callRow (clock: Clock) (call: DeviceCall) =
     let start = zone.At report.StartedAt
 
     let verdict =
-        match blames report.Incidents with
+        match blames report.Connection report.Incidents with
         | [] when report.EndedAt.IsNone -> "Not finished"
         | [] -> "No trouble"
         | [ blame ] -> label blame
@@ -138,7 +139,9 @@ let private deviceSheet (clock: Clock) (now: Instant) (device: DeviceView) =
         [ yield el "h1" [] [ text (Pattern.headline device.Name calls.Length drops) ]
           yield el "p" [ cls "meta" ] [ text subtitle ]
           if not calls.IsEmpty then
-              yield el "p" [] [ text (Pattern.summary drops) ]
+              for line in Pattern.summary drops do
+                  yield el "p" [] [ text line ]
+
               if not drops.IsEmpty then
                   yield tallyChart (Pattern.tally drops)
 

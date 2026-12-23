@@ -3,7 +3,7 @@ export type Culprit =
   | { kind: "modemOrLine"; homeBoxAnswered: boolean | null }
   | { kind: "undetermined"; reason: "noHealthyBaseline" | "routerNeverAnswered" | "ispEdgeUnknown" | "vpn" };
 
-export type Drop = { at: number; seconds: number; culprit: Culprit; kind?: "outage" | "degraded" };
+export type Drop = { at: number; seconds: number; culprit: Culprit; kind?: "outage" | "degraded"; linkLost?: boolean | null };
 
 export type Shape = {
   day?: string;
@@ -67,6 +67,7 @@ function incident(start: number, drop: Drop) {
     endedAt: stamp(began + drop.seconds * 1000),
     kind: drop.kind ?? "outage",
     culprit: { reason: null, homeBoxAnswered: null, ...drop.culprit },
+    linkLost: drop.linkLost === undefined ? drop.culprit.kind === "wifiOrRouter" : drop.linkLost,
     during,
     after: {
       wifiSignalDBm: -52,

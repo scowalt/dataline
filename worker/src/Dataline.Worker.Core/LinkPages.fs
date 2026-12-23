@@ -123,7 +123,7 @@ let join (nonce: string) (sharingWith: string) (code: string) =
                 items
                     [ "When each Zoom call started and ended, and when the internet dropped or slowed"
                       "Whether your Wi‑Fi, router, modem and internet provider answered, how fast, and the addresses of those boxes and of the route past them"
-                      "Your internet provider's name, your time zone, whether you used Wi‑Fi or a cable, whether a VPN was on, and dataline's version"
+                      "Your internet provider's name, your time zone, whether you used Wi‑Fi or a cable, how strong the Wi‑Fi signal was, whether a VPN was on, and dataline's version"
                       "Once a day, that dataline is running" ]
                 el "h2" [] [ text "What is never shared" ]
                 items

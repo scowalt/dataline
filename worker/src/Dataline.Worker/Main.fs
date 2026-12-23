@@ -135,7 +135,14 @@ let private ownerPage (env: Env) (context: Context) (request: Request) (target: 
     async {
         match target with
         | Overview ->
-            let! devices = Store.overview env.db
+            let! devices, unreadable = Store.overview env.db
+
+            match unreadable with
+            | [] -> ()
+            | path :: _ ->
+                let failure = exn $"{unreadable.Length} stored reports can't be read, the first at {path}"
+                Outbound.report env context (ErrorTracking.Request(request.method, "/")) failure
+
             return page 200 (fun nonce -> OverviewPage.render nonce clock (nowSeconds ()) devices)
         | Devices -> return! managePage env 200 None None
         | CallPage callId ->

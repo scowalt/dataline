@@ -1,41 +1,7 @@
 module Dataline.Worker.Core.Wording
 
 open Dataline.Worker.Core.Report
-
-type Blame =
-    | OnModemOrLine
-    | OnWifi
-    | OnWifiOrRouter
-    | OnRouter
-    | OnIsp
-    | Unclear
-
-let blameOf (culprit: Culprit) =
-    match culprit with
-    | WifiAtFault -> OnWifi
-    | WifiOrRouterAtFault -> OnWifiOrRouter
-    | RouterAtFault -> OnRouter
-    | ModemOrLine _ -> OnModemOrLine
-    | IspAtFault -> OnIsp
-    | Undetermined _ -> Unclear
-
-let label (blame: Blame) =
-    match blame with
-    | OnModemOrLine -> "Modem or ISP line"
-    | OnWifi -> "Wi‑Fi"
-    | OnWifiOrRouter -> "Wi‑Fi or router"
-    | OnRouter -> "Router"
-    | OnIsp -> "ISP's network"
-    | Unclear -> "Cause not clear"
-
-let phrase (blame: Blame) =
-    match blame with
-    | OnModemOrLine -> "the modem or the ISP's line"
-    | OnWifi -> "the Wi‑Fi"
-    | OnWifiOrRouter -> "the Wi‑Fi or the router"
-    | OnRouter -> "the router"
-    | OnIsp -> "the ISP's network"
-    | Unclear -> "unclear"
+open Dataline.Worker.Core.Meaning
 
 let count (n: int) (unit: string) =
     if n = 1 then $"1 {unit}" else $"{n} {unit}s"
@@ -66,19 +32,20 @@ let severityText (severity: Severity) (during: Measure option) =
         | Some percent -> $"Too slow for video, {int (round (min percent 100.0))}%% of data lost"
         | None -> "Too slow for video"
 
-let blames (incidents: Incident list) =
-    incidents |> List.map (fun incident -> blameOf incident.Culprit) |> List.distinct
+let blames (connection: Connection) (incidents: Incident list) =
+    incidents |> List.map (fun incident -> (meaningOf connection incident).Blame) |> List.distinct
 
-let headline (name: string) (finished: bool) (incidents: Incident list) =
+let headline (name: string) (finished: bool) (connection: Connection) (incidents: Incident list) =
     let n = incidents.Length
     let severities = incidents |> List.map (fun incident -> incident.Severity)
     let verb = trouble severities
 
-    match blames incidents with
+    match blames connection incidents with
     | [] -> if finished then "No trouble on this call" else "No trouble so far on this call"
     | [ OnWifi ] -> $"{name}'s Wi‑Fi {verb} {times n}"
     | [ OnWifiOrRouter ] -> $"{name}'s Wi‑Fi or router {verb} {times n}"
     | [ OnRouter ] -> $"{name}'s router {verb} {times n}"
+    | [ OnCableOrRouter ] -> $"{name}'s cable or router {verb} {times n}"
     | [ OnModemOrLine ] -> $"{name}'s modem or the ISP's line {verb} {times n}"
     | [ OnIsp ] -> $"The ISP's network {verb} {times n}"
     | [ Unclear ] -> $"{name}'s call {verb} {times n}, and the cause isn't clear"
@@ -92,12 +59,6 @@ let signalWord (dbm: float) =
     if dbm >= strongSignal then "Strong"
     elif dbm >= weakSignal then "Fair"
     else "Weak"
-
-let private cable (connection: Connection) =
-    match connection with
-    | Wired -> "cable"
-    | Wifi
-    | OtherConnection -> "Wi‑Fi"
 
 let legName (leg: Leg) =
     match leg with
@@ -166,17 +127,6 @@ let knownFacts (report: CallReport) (incident: Incident) =
     | [] -> None
     | parts -> Some(sentenceCase (String.concat ", and " parts) + ".")
 
-let private unclearReason (reason: UnclearReason option) =
-    match reason with
-    | Some NoHealthyBaseline ->
-        "The call started with the connection already down, so dataline had nothing working to compare with."
-    | Some RouterNeverAnswered ->
-        "The router ignores dataline's checks even when all is well, so its silence says nothing."
-    | Some IspEdgeUnknown ->
-        "The ISP's first machine never answered, so the modem, the line and the ISP can't be told apart."
-    | Some VpnOn -> "A VPN hid the path, so dataline couldn't see which part failed."
-    | None -> "dataline couldn't tell which part failed."
-
 let private homeBoxSentence (incidents: Incident list) =
     let answers =
         incidents
@@ -201,8 +151,12 @@ let private weakestSignal (incidents: Incident list) =
         | [] -> None
         | signals -> Some(List.min signals)
 
+let private linkLostInAll (incidents: Incident list) =
+    match incidents |> List.map (fun incident -> incident.LinkLost) |> List.distinct with
+    | [ same ] -> same
+    | _ -> None
+
 let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
-    let link = cable report.Connection
     let slow = incidents |> List.forall (fun incident -> incident.Severity = Degraded)
     let every = match incidents.Length with
                 | 1 -> "during the drop"
@@ -211,22 +165,61 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
 
     match blame with
     | OnWifi ->
-        let signal =
-            match report.Connection, weakestSignal incidents with
-            | Wired, _
-            | _, None -> ""
-            | _, Some dbm ->
-                $" The signal was {(signalWord dbm).ToLowerInvariant()}, {int (round dbm)} dBm at its lowest."
+        let link, signal =
+            match report.Connection with
+            | Wifi ->
+                "Wi‑Fi",
+                weakestSignal incidents
+                |> Option.map (fun dbm ->
+                    $" The signal was {(signalWord dbm).ToLowerInvariant()}, {int (round dbm)} dBm at its lowest.")
+                |> Option.defaultValue ""
+            | Wired -> "cable", ""
+            | OtherConnection -> "connection", ""
 
         $"The trouble was between the Mac and the router, on the {link}.{signal}"
     | OnWifiOrRouter ->
-        "The Mac lost its Wi‑Fi connection while the signal was strong. That happens when the router restarts or loses power, and also when the Wi‑Fi itself fails, so it could be either one."
+        let either =
+            "That happens when the router restarts or loses power, and also when the Wi‑Fi itself fails, so it could be either one."
+
+        match linkLostInAll incidents with
+        | Some true -> $"The Mac lost its Wi‑Fi connection while the signal was strong. {either}"
+        | Some false ->
+            "The Mac stayed connected to Wi‑Fi, but the trouble started between it and the router, and dataline couldn't tell which of the two it was."
+        | None -> $"The Wi‑Fi or the router failed while the signal was strong. {either}"
     | OnRouter ->
         let what = if slow then "was slow to answer" else "stopped answering"
-        $"The Mac was still connected by {link}, but the router {what}."
-    | OnModemOrLine -> $"The {link} and router kept working {every}. {homeBoxSentence incidents}"
+
+        if linkLostInAll incidents = Some false then
+            let connected =
+                match report.Connection with
+                | Wifi -> " by Wi‑Fi"
+                | Wired -> " by cable"
+                | OtherConnection -> ""
+
+            $"The Mac was still connected{connected}, but the router {what}."
+        else
+            $"The router {what}. dataline didn't record whether the Mac stayed connected to it."
+    | OnCableOrRouter ->
+        if linkLostInAll incidents = Some true then
+            "The Mac lost its network connection altogether, not just the internet. On a cable that means the cable, one of its plugs, or a router without power."
+        else
+            "Either the router stopped answering or the Mac lost its connection to it. dataline didn't record which, so it could be the cable, its plugs or the router."
+    | OnModemOrLine ->
+        let kept =
+            match report.Connection with
+            | Wifi -> "The Wi‑Fi and router"
+            | Wired -> "The cable and router"
+            | OtherConnection -> "The router"
+
+        $"{kept} kept working {every}. {homeBoxSentence incidents}"
     | OnIsp ->
-        $"The {link}, router and connection to the ISP kept working {every}. The trouble was further along, in the ISP's own network."
+        let kept =
+            match report.Connection with
+            | Wifi -> "The Wi‑Fi, router and connection to the ISP"
+            | Wired -> "The cable, router and connection to the ISP"
+            | OtherConnection -> "The router and the connection to the ISP"
+
+        $"{kept} kept working {every}. The trouble was further along, in the ISP's own network."
     | Unclear ->
         let facts =
             match incidents with
@@ -241,10 +234,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
 
         let why =
             incidents
-            |> List.map (fun incident ->
-                match incident.Culprit with
-                | Undetermined reason -> unclearReason reason
-                | _ -> unclearReason None)
+            |> List.choose (fun incident -> (meaningOf report.Connection incident).WhyUnclear)
             |> List.distinct
             |> String.concat " "
 
@@ -280,7 +270,8 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
     let macStatus =
         match report.Connection with
         | Wired -> "Cable"
-        | _ ->
+        | OtherConnection -> "Connected"
+        | Wifi ->
             match weakestSignal incidents with
             | Some dbm -> $"{signalWord dbm} Wi‑Fi"
             | None -> "Wi‑Fi"
@@ -296,18 +287,38 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
     let modem status condition = node ModemPart "Modem" status condition
     let isp status condition = node IspPart "ISP" status condition
     let internet status = node InternetPart "Internet" status Unsure
-    let beyond = "Not reached"
+
+    let beyond (leg: Leg) =
+        match first |> Option.map (fun incident -> answerDuring report incident leg) with
+        | Some Answered when slow -> "Slow"
+        | _ -> "Not reached"
+
+    let pastRouter =
+        [ modem (beyond HomeBoxLeg) Unsure; isp (beyond IspEdgeLeg) Unsure; internet (beyond InternetLeg) ]
+
+    let brokenAtRouter (status: string) (link: Condition) =
+        { Nodes = mac :: router status Broken :: pastRouter
+          Links = [ link; Unsure; Unsure; Unsure ] }
+
+    let lost = linkLostInAll incidents = Some true
 
     match blame with
     | OnWifi ->
-        { Nodes = [ mac; router beyond Unsure; modem beyond Unsure; isp beyond Unsure; internet beyond ]
+        { Nodes = mac :: router (beyond RouterLeg) Unsure :: pastRouter
           Links = [ Broken; Unsure; Unsure; Unsure ] }
     | OnWifiOrRouter ->
-        { Nodes = [ mac; router "Lost" Broken; modem beyond Unsure; isp beyond Unsure; internet beyond ]
-          Links = [ Broken; Unsure; Unsure; Unsure ] }
-    | OnRouter ->
-        { Nodes = [ mac; router silent Broken; modem beyond Unsure; isp beyond Unsure; internet beyond ]
-          Links = [ Fine; Unsure; Unsure; Unsure ] }
+        let status =
+            match linkLostInAll incidents with
+            | Some false -> silent
+            | _ -> "Lost"
+
+        brokenAtRouter status Broken
+    | OnRouter -> brokenAtRouter silent Fine
+    | OnCableOrRouter ->
+        if lost then
+            brokenAtRouter "Lost" Broken
+        else
+            brokenAtRouter silent Unsure
     | OnModemOrLine ->
         let answered =
             incidents
@@ -321,7 +332,7 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
             elif List.contains false answered then modem "No answer" Unsure, Unsure
             else modem "Not checked" Unsure, Unsure
 
-        { Nodes = [ mac; router "Answered" Fine; modemNode; isp silent Broken; internet beyond ]
+        { Nodes = [ mac; router "Answered" Fine; modemNode; isp silent Broken; internet (beyond InternetLeg) ]
           Links = [ Fine; toModem; Broken; Unsure ] }
     | OnIsp ->
         let modemNode =
@@ -334,7 +345,7 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
               router "Answered" Fine
               modemNode
               isp (if slow then "Slow inside" else "Failing inside") Broken
-              internet beyond ]
+              internet (beyond InternetLeg) ]
           Links = [ Fine; Fine; Fine; Broken ] }
     | Unclear ->
         let known (leg: Leg) =
@@ -356,59 +367,17 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
               { internet internetStatus with Condition = internetCondition } ]
           Links = [ Unsure; Unsure; Unsure; Unsure ] }
 
-type Step = { Title: string; Detail: string }
+let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incidents: Incident list) =
+    let found =
+        incidents |> List.groupBy (fun incident -> (meaningOf connection incident).Fix)
 
-let private step title detail = { Title = title; Detail = detail }
+    let chosen =
+        match found |> List.filter (fun (fix, _) -> fix <> KeepTimes) with
+        | [] -> found
+        | useful -> useful
 
-let private blameSteps (at: string) (blame: Blame) =
-    match blame with
-    | OnWifi ->
-        [ step "Move closer to the router for calls" "Fewer walls in between helps too."
-          step "Use the 5 GHz network if the router has one" "Fewer neighbors' networks get in its way."
-          step "If it keeps happening, use a cable for calls" "A cable to the router takes Wi‑Fi out of the picture." ]
-    | OnWifiOrRouter ->
-        [ step
-              $"Check whether the router restarted at {at}"
-              "Its lights would have gone off or started blinking again."
-          step "If it did, check its power" "A snug plug at both ends. If it keeps restarting, replace it."
-          step "If it stayed on, the Wi‑Fi failed" "Move closer for calls, or use a cable to the router." ]
-    | OnRouter ->
-        [ step "Restart the router once" "Unplug it for 30 seconds, then give it a few minutes."
-          step "Give the router some air" "Nothing stacked on it. A hot router can stop answering."
-          step "If it stops answering again, replace it" "If the ISP supplied it, ask them for a new one." ]
-    | OnModemOrLine ->
-        [ step "Check the cable into the modem" "It should be finger‑tight at the modem and at the wall."
-          step "Restart the modem once" "Unplug it for 30 seconds. Wait until its Online light is steady."
-          step "If it drops again, contact the ISP" "Give them the times below and ask them to check the line." ]
-    | OnIsp ->
-        [ step "Check the ISP's outage page" "This trouble was outside the home."
-          step "If it happens again, contact the ISP" "Give them the times below." ]
-    | Unclear -> []
-
-let private unclearSteps (incidents: Incident list) =
-    incidents
-    |> List.map (fun incident ->
-        match incident.Culprit with
-        | Undetermined(Some VpnOn) ->
-            step "Turn the VPN off for the next call" "With it off, dataline can see each part of the path."
-        | Undetermined(Some NoHealthyBaseline) ->
-            step
-                "Note whether the internet worked before the next call"
-                "dataline needs to see it working to tell what stopped."
-        | _ -> step "Nothing to change yet" "Keep the times below in case it keeps happening.")
-    |> List.distinct
-
-let steps (clockTimeOf: Time.Instant -> string) (incidents: Incident list) =
-    match blames incidents |> List.filter (fun blame -> blame <> Unclear) with
-    | [] -> unclearSteps incidents
-    | known ->
-        known
-        |> List.collect (fun blame ->
-            let times =
-                incidents
-                |> List.filter (fun incident -> blameOf incident.Culprit = blame)
-                |> List.map (fun incident -> clockTimeOf incident.StartedAt)
-                |> joined
-
-            blameSteps times blame)
-        |> List.distinct
+    chosen
+    |> List.collect (fun (fix, drops) ->
+        let times = drops |> List.map (fun incident -> clockTimeOf incident.StartedAt) |> joined
+        stepsFor (Some times) fix)
+    |> List.distinctBy (fun step -> step.Title)
