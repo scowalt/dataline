@@ -15,6 +15,16 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
     func delete() { lock.withLock { token = nil } }
 }
 
+final class MemoryDefaults: SharingDefaults {
+    private var values: [String: Any] = [:]
+
+    func data(forKey key: String) -> Data? { values[key] as? Data }
+    func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+    func object(forKey key: String) -> Any? { values[key] }
+    func set(_ value: Any?, forKey key: String) { values[key] = value }
+    func removeObject(forKey key: String) { values[key] = nil }
+}
+
 actor Events {
     private(set) var all: [ReportOutbox.Event] = []
     func add(_ event: ReportOutbox.Event) { all.append(event) }

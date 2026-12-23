@@ -21,17 +21,22 @@ private let serverAnswers: @Sendable (LocalServer.Request) -> LocalServer.Respon
 }
 
 @MainActor
-private struct Rig {
-    var server: LocalServer
-    var directory = temporaryDirectory()
-    var tokens = MemoryTokens()
-    var loginItem = FakeLoginItem()
-    var clock = Clock()
-    var suite = "dataline-tests-\(UUID().uuidString)"
+private final class Rig {
+    let server: LocalServer
+    let directory = temporaryDirectory()
+    let tokens = MemoryTokens()
+    let loginItem = FakeLoginItem()
+    let clock = Clock()
+    let defaults = MemoryDefaults()
 
     init(server: LocalServer = LocalServer()) {
         self.server = server
         server.answer(serverAnswers)
+    }
+
+    isolated deinit {
+        server.stop()
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func sharing() -> Sharing {
@@ -40,7 +45,7 @@ private struct Rig {
             client: SharingClient(server: server.url, timeout: 5),
             directory: directory,
             appVersion: "0.1.0",
-            defaults: UserDefaults(suiteName: suite)!,
+            defaults: defaults,
             tokens: tokens,
             loginItem: loginItem,
             retryDelays: [],
@@ -68,7 +73,7 @@ private struct Rig {
         #expect(await sharing.outbox.begin() == nil)
         #expect(rig.server.requests.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: rig.directory.path(percentEncoded: false)))
-        #expect(UserDefaults(suiteName: rig.suite)!.data(forKey: Sharing.Keys.state) == nil)
+        #expect(rig.defaults.data(forKey: Sharing.Keys.state) == nil)
     }
 
     @Test func linkingKeepsTheTokenChecksInAndTurnsOnOpenAtLogin() async throws {

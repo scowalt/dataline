@@ -7,6 +7,16 @@ public protocol TokenStore: Sendable {
     func delete()
 }
 
+public protocol SharingDefaults {
+    func data(forKey key: String) -> Data?
+    func bool(forKey key: String) -> Bool
+    func object(forKey key: String) -> Any?
+    func set(_ value: Any?, forKey key: String)
+    func removeObject(forKey key: String)
+}
+
+extension UserDefaults: SharingDefaults {}
+
 @MainActor
 public protocol LoginItem {
     var isOn: Bool { get }
@@ -46,7 +56,7 @@ public final class Sharing {
 
     private let client: SharingClient
     private let appVersion: String
-    private let defaults: UserDefaults
+    private let defaults: any SharingDefaults
     private let tokens: any TokenStore
     private let loginItem: any LoginItem
     private let now: @Sendable () -> Date
@@ -55,7 +65,7 @@ public final class Sharing {
         client: SharingClient,
         directory: URL,
         appVersion: String,
-        defaults: UserDefaults,
+        defaults: any SharingDefaults,
         tokens: any TokenStore,
         loginItem: any LoginItem,
         retryDelays: [Duration] = ReportOutbox.defaultRetryDelays,

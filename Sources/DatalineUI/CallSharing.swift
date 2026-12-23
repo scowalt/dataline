@@ -65,7 +65,7 @@ public final class CallSharing {
             client: SharingClient(server: server),
             directory: URL.applicationSupportDirectory.appending(path: "Reports", directoryHint: .isDirectory),
             appVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
-            defaults: .standard,
+            defaults: UserDefaults.standard,
             tokens: KeychainTokens(service: bundle.bundleIdentifier ?? "com.scowalt.dataline"),
             loginItem: OpenAtLogin()
         )
