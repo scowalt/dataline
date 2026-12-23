@@ -1,4 +1,7 @@
 [tools]
+bun = "1.4.5"
+dotnet = "10.0.201"
+node = "24.20.0"
 gitleaks = "8.30.1"
 lefthook = "2.1.12"
 
