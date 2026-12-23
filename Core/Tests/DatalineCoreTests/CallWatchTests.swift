@@ -112,9 +112,72 @@ private func expectOutage(_ found: [Incident], _ culprit: Culprit, sourceLocatio
         #expect(record.stats.last?.latency?.medianMs == 20)
     }
 
-    @Test func wifiDrop() {
-        let dropped = Line.healthy.silent(from: .router).with { $0.link = .disconnected }
-        expectOutage(incidents(dropped), .wifi)
+    private let gone = Line.healthy.silent(from: .router).with { $0.link = .disconnected }
+
+    @Test func linkThatVanishesAfterAStrongSignalIsWiFiOrTheRouter() {
+        expectOutage(incidents(gone), .wifiOrRouter)
+    }
+
+    @Test func linkThatVanishesAfterAWeakSignalIsWiFi() {
+        expectOutage(incidents(gone, healthy: Line.healthy.with { $0.link = weak }), .wifi)
+        var fading = Script()
+        fading.play(.healthy, 27)
+        fading.play(Line.healthy.with { $0.link = weak }, 3)
+        fading.play(gone, 20)
+        fading.play(.healthy, 30)
+        expectOutage(fading.finish(), .wifi)
+    }
+
+    @Test func callThatStartsDisconnectedDoesNotGuess() {
+        var script = Script()
+        script.play(gone, 10)
+        #expect(script.finish().map(\.culprit) == [.wifiOrRouter])
+    }
+
+    @Test func turningWiFiOffAndOnDuringAnOutageKeepsTheCulprit() {
+        let edgeDown = Line.healthy.silent(from: .ispEdge)
+        for silentFirst in [3, 10] {
+            var script = Script()
+            script.play(.healthy, 30)
+            script.play(edgeDown, silentFirst)
+            script.play(gone, 40)
+            #expect(script.watch.incidents.map(\.culprit) == [.modemOrLine(homeBoxAnswered: nil)])
+            script.play(Line.healthy.silent(from: .router), 40)
+            script.play(edgeDown, 40)
+            script.play(.healthy, 30)
+            #expect(script.finish().map(\.culprit) == [.modemOrLine(homeBoxAnswered: nil)])
+        }
+    }
+
+    @Test func joiningAHotspotDuringAnOutageKeepsTheCulprit() {
+        let hotspot = PathMap(router: "172.20.10.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1", "8.8.8.8"])
+        var script = Script()
+        script.play(.healthy, 30)
+        script.play(Line.healthy.silent(from: .ispEdge), 10)
+        script.play(gone, 5)
+        script.watch.use(hotspot)
+        script.play(.healthy, 30)
+        let found = script.finish()
+        #expect(found.map(\.culprit) == [.modemOrLine(homeBoxAnswered: nil)])
+        #expect(found.map(\.end) == [at(45)])
+    }
+
+    @Test func routerThatGoesSilentBeforeTheLinkDisappearsIsTheRouter() {
+        var script = Script()
+        script.play(.healthy, 30)
+        script.play(Line.healthy.silent(from: .router), 6)
+        script.play(gone, 100)
+        script.play(.healthy, 30)
+        #expect(script.finish().map(\.culprit) == [.router])
+    }
+
+    @Test func disconnectWithinTheFirstSilentBeatsStillComesFirst() {
+        var script = Script()
+        script.play(.healthy, 30)
+        script.play(Line.healthy.silent(from: .ispEdge), 2)
+        script.play(gone, 100)
+        script.play(.healthy, 30)
+        #expect(script.finish().map(\.culprit) == [.wifiOrRouter])
     }
 
     @Test func cableDrop() {
@@ -360,6 +423,56 @@ private func expectOutage(_ found: [Incident], _ culprit: Culprit, sourceLocatio
         #expect(found.map(\.culprit) == [.isp])
         #expect(found.first?.start == at(40))
         #expect(found.first?.end == at(70))
+    }
+
+    private func blips(_ script: inout Script, signal: LinkReading = strong) {
+        for _ in 0..<4 {
+            script.play(Line.healthy.with { $0.link = signal }, 9)
+            script.play(Line.healthy.silent(from: .router).with { $0.link = .disconnected }, 1)
+        }
+    }
+
+    @Test func repeatedShortDisconnectsAreWiFiOrTheRouter() {
+        for (signal, culprit) in [(strong, Culprit.wifiOrRouter), (weak, .wifi)] {
+            var script = Script()
+            script.play(.healthy, 40)
+            blips(&script, signal: signal)
+            script.play(.healthy, 90)
+            let found = script.finish()
+            #expect(found.map(\.kind) == [.degraded])
+            #expect(found.map(\.culprit) == [culprit])
+        }
+    }
+
+    @Test func shortDisconnectDuringSlownessDoesNotChangeTheCulprit() {
+        let slow = Line.healthy.slow(from: .internet)
+        let drop = Line.healthy.silent(from: .router).with { $0.link = .disconnected }
+        var after = Script()
+        after.play(.healthy, 30)
+        after.play(slow, 60)
+        after.play(drop, 2)
+        after.play(slow, 30)
+        after.play(.healthy, 90)
+        #expect(after.finish().map(\.culprit) == [.isp])
+
+        var before = Script()
+        before.play(.healthy, 40)
+        before.play(drop, 2)
+        before.play(slow, 90)
+        before.play(.healthy, 90)
+        #expect(before.finish().map(\.culprit) == [.isp])
+    }
+
+    @Test func disconnectAsTheEarlierTroubleAgesOutDoesNotChangeTheCulprit() {
+        var script = Script()
+        script.play(.healthy, 40)
+        script.play(Line.healthy.silent(from: .internet), 2)
+        script.play(.healthy, 58)
+        script.play(Line.healthy.silent(from: .router).with { $0.link = .disconnected }, 2)
+        script.play(.healthy, 90)
+        let found = script.finish()
+        #expect(found.map(\.kind) == [.degraded])
+        #expect(found.map(\.culprit) == [.isp])
     }
 
     @Test func outageIsNotAlsoCountedAsDegraded() {

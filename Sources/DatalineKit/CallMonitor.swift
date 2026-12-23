@@ -6,9 +6,15 @@ import Network
 import os
 
 public actor CallMonitor {
+    private struct Headline: Equatable {
+        var culprit: Culprit
+        var closed: Bool
+    }
+
     private static let beatInterval = Duration.seconds(1)
     private static let traceInterval = Duration.seconds(15)
     private static let relearnInterval = Duration.seconds(30)
+    private static let saveInterval = Duration.seconds(15)
     private static let logger = Logger(subsystem: "com.scowalt.dataline", category: "calls")
 
     private static var recordsDirectory: URL {
@@ -23,6 +29,7 @@ public actor CallMonitor {
     private var tracedAt: ContinuousClock.Instant?
     private var tracing: Task<Void, Never>?
     private var reachedInternet = false
+    private var saved: (headlines: [Headline], at: ContinuousClock.Instant)?
     #if DEBUG
     private var fault: Fault?
 
@@ -55,7 +62,7 @@ public actor CallMonitor {
             await relearnIfNeeded()
             await beat()
             traceIfNeeded()
-            save()
+            saveIfDue()
             next = max(next + Self.beatInterval, .now)
             try? await Task.sleep(until: next, clock: .continuous)
         }
@@ -124,11 +131,21 @@ public actor CallMonitor {
         watch?.add(trace)
     }
 
+    private var headlines: [Headline] {
+        watch?.incidents.map { Headline(culprit: $0.culprit, closed: $0.end != nil) } ?? []
+    }
+
+    private func saveIfDue() {
+        if let saved, saved.headlines == headlines, ContinuousClock.now - saved.at < Self.saveInterval { return }
+        save()
+    }
+
     private func save() {
         guard let record = watch?.record else { return }
         do {
             try FileManager.default.createDirectory(at: recordURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try CallRecord.encoder().encode(record).write(to: recordURL, options: .atomic)
+            saved = (headlines, .now)
         } catch {
             Self.logger.error("Couldn't save the call record: \(error.localizedDescription, privacy: .public)")
         }

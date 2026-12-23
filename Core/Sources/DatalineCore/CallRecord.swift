@@ -9,6 +9,7 @@ public enum Culprit: Sendable, Equatable, Codable {
     }
 
     case wifi
+    case wifiOrRouter
     case router
     case modemOrLine(homeBoxAnswered: Bool?)
     case isp

@@ -197,23 +197,34 @@ public struct CallWatch: Sendable {
     }
 
     private mutating func judgeOutage(_ silent: [Beat]) {
-        judge(silent) { column in column.compactMap(\.self).count * 2 < column.count }
-    }
-
-    private mutating func judge(_ beats: [Beat], isBad: ([Double?]) -> Bool) {
         let index = incidents.count - 1
-        incidents[index].culprit = Culprit.judge(beats, path: incidents[index].path, onCable: onCable, isBad: isBad)
+        let incident = incidents[index]
+        incidents[index].culprit = Culprit.outage(silent, incident: incident.beats, path: incident.path, onCable: onCable)
     }
 
-    private static func isPoor(_ column: [Double?]) -> Bool {
+    private mutating func judgeDegraded(opening: Bool) {
+        let index = incidents.count - 1
+        let incident = incidents[index]
+        if let culprit = Culprit.degraded(window, path: incident.path, onCable: onCable) {
+            incidents[index].culprit = culprit
+        } else if opening, let drop = window.first(where: { $0.link == .disconnected }) {
+            incidents[index].culprit = Culprit.lostLink(at: drop.time, in: incident.beats, onCable: onCable)
+        }
+    }
+
+    static func isPoor(_ column: [Double?]) -> Bool {
         LatencyStats(samples: column).map { CallGrade($0) == .poor } ?? true
+    }
+
+    static func internetIsPoor(_ beats: [Beat]) -> Bool {
+        let internet = beats.columns(of: .internet)
+        return !internet.isEmpty && internet.allSatisfy(isPoor)
     }
 
     private mutating func grade(_ beat: Beat) {
         window.append(beat)
         if window.count > Self.windowBeats { window.removeFirst() }
-        let internet = window.columns(of: .internet)
-        let poor = window.count >= Self.fewestBeatsToGrade && !internet.isEmpty && internet.allSatisfy(Self.isPoor)
+        let poor = window.count >= Self.fewestBeatsToGrade && Self.internetIsPoor(window)
         poorStreak = poor ? poorStreak + 1 : 0
 
         switch open {
@@ -221,7 +232,7 @@ public struct CallWatch: Sendable {
             if poor {
                 let found = problems(in: window)
                 if found.count >= mostProblems, incidents[incidents.count - 1].path.router == path.router {
-                    judge(window, isBad: Self.isPoor)
+                    judgeDegraded(opening: false)
                 }
                 let latest = found.last.map { max($0, lastProblem) } ?? lastProblem
                 open = .degraded(lastProblem: latest, quietBeats: 0, mostProblems: max(found.count, mostProblems))
@@ -234,7 +245,7 @@ public struct CallWatch: Sendable {
             let found = problems(in: window)
             openIncident(.degraded, start: found.first ?? beat.time)
             open = .degraded(lastProblem: found.last ?? beat.time, quietBeats: 0, mostProblems: found.count)
-            judge(window, isBad: Self.isPoor)
+            judgeDegraded(opening: true)
         default:
             break
         }
