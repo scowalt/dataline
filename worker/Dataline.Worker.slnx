@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dataline.Worker.Core/Dataline.Worker.Core.fsproj" />
+    <Project Path="src/Dataline.Worker/Dataline.Worker.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dataline.Worker.Core.Tests/Dataline.Worker.Core.Tests.fsproj" />
+  </Folder>
+</Solution>

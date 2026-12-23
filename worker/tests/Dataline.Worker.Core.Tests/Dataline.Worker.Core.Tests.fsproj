@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Fixtures.fs" />
+    <Compile Include="JsonTests.fs" />
+    <Compile Include="ReportTests.fs" />
+    <Compile Include="HtmlTests.fs" />
+    <Compile Include="WordingTests.fs" />
+    <Compile Include="PatternTests.fs" />
+    <Compile Include="PageTests.fs" />
+    <Compile Include="RoutingTests.fs" />
+    <Compile Include="AccessTests.fs" />
+    <Compile Include="ErrorTrackingTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Dataline.Worker.Core/Dataline.Worker.Core.fsproj" />
+  </ItemGroup>
+</Project>

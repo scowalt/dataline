@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Json.fs" />
+    <Compile Include="Time.fs" />
+    <Compile Include="Report.fs" />
+    <Compile Include="Html.fs" />
+    <Compile Include="Wording.fs" />
+    <Compile Include="Pattern.fs" />
+    <Compile Include="Style.fs" />
+    <Compile Include="Layout.fs" />
+    <Compile Include="ReportPage.fs" />
+    <Compile Include="OverviewPage.fs" />
+    <Compile Include="LinkPages.fs" />
+    <Compile Include="Routing.fs" />
+    <Compile Include="Access.fs" />
+    <Compile Include="Alerts.fs" />
+    <Compile Include="ErrorTracking.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" />
+    <PackageReference Include="FSharp.Core" />
+  </ItemGroup>
+</Project>

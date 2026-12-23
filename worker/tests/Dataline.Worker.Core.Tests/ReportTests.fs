@@ -1,0 +1,92 @@
+module Dataline.Worker.Core.Tests.ReportTests
+
+open Xunit
+open Dataline.Worker.Core
+open Dataline.Worker.Core.Report
+open Dataline.Worker.Core.Tests.Fixtures
+
+let private parsed (body: string) =
+    match parse body with
+    | Ok report -> report
+    | Error path -> failwith path
+
+[<Fact>]
+let ``the contract's example body parses`` () =
+    let report = parsed contractBody
+    Assert.Equal(Wifi, report.Connection)
+    Assert.Equal(ModemOrLine(Some true), report.Incidents.Head.Culprit)
+    Assert.Equal(93.0, report.Incidents.Head.EndedAt.Value - report.Incidents.Head.StartedAt)
+
+[<Fact>]
+let ``a stored report reads back as it was parsed`` () =
+    let report = parsed contractBody
+    Assert.Equal(report, parsed (serialize report))
+
+[<Fact>]
+let ``unknown fields are not kept`` () =
+    let body = contractBody.Replace("\"vpn\": false,", "\"vpn\": false, \"ssid\": \"HomeNet\",")
+    Assert.DoesNotContain("HomeNet", serialize (parsed body))
+
+[<Theory>]
+[<InlineData("\"schemaVersion\": 1,", "\"schemaVersion\": 2,", "schemaVersion")>]
+[<InlineData("\"link\": \"wifi\"", "\"link\": \"satellite\"", "link")>]
+[<InlineData("\"vpn\": false", "\"vpn\": \"no\"", "vpn")>]
+[<InlineData("\"kind\": \"outage\"", "\"kind\": \"blip\"", "incidents[0].kind")>]
+[<InlineData("\"kind\": \"modemOrLine\"", "\"kind\": \"gremlins\"", "incidents[0].culprit.kind")>]
+[<InlineData("\"startedAt\": \"2026-12-29T19:00:00Z\"", "\"startedAt\": \"yesterday\"", "startedAt")>]
+[<InlineData("\"startedAt\": \"2026-12-29T19:00:00Z\"", "\"startedAt\": \"2026-02-30T19:00:00Z\"", "startedAt")>]
+[<InlineData("[-30, -52, 4, 6, 11, 18]", "[-30, -52]", "incidents[0].series[0]")>]
+[<InlineData("\"timeZone\": \"America/New_York\"", "\"timeZone\": \"<script>\"", "timeZone")>]
+[<InlineData("\"appVersion\": \"0.2.0\",", "", "appVersion")>]
+let ``a body that doesn't fit names the field`` (from: string) (into: string) (path: string) =
+    Assert.Equal(Error path, parse (contractBody.Replace(from, into)))
+
+[<Fact>]
+let ``a series longer than 180 rows is refused`` () =
+    let rows count = System.String.Join(",", Array.create count "[0,null,null,null,null,null]")
+    let body count = contractBody.Replace("[[-30, -52, 4, 6, 11, 18]]", $"[{rows count}]")
+    Assert.True(Result.isOk (parse (body 180)))
+    Assert.Equal(Error "incidents[0].series", parse (body 181))
+
+[<Fact>]
+let ``open calls and missing measurements are allowed`` () =
+    let body =
+        """{"schemaVersion":1,"app":"zoom","appVersion":"1","startedAt":"2026-12-29T14:00:00.250-05:00","endedAt":null,
+            "timeZone":"America/New_York","link":"wired","vpn":true,"provider":null,"legs":[],
+            "incidents":[{"startedAt":"2026-12-29T19:00:05Z","endedAt":null,"kind":"degraded",
+                          "culprit":{"kind":"undetermined","reason":"vpn"},"during":null,"after":null}]}"""
+
+    let report = parsed body
+    Assert.Equal(None, report.EndedAt)
+    Assert.Equal(Time.parse "2026-12-29T19:00:00Z", Some report.StartedAt)
+    Assert.Equal(Undetermined(Some VpnOn), report.Incidents.Head.Culprit)
+
+[<Theory>]
+[<InlineData("noHealthyBaseline")>]
+[<InlineData("routerNeverAnswered")>]
+[<InlineData("ispEdgeUnknown")>]
+[<InlineData("vpn")>]
+let ``each undetermined reason parses and is kept`` (reason: string) =
+    let body =
+        contractBody.Replace(
+            "\"kind\": \"modemOrLine\", \"homeBoxAnswered\": true, \"reason\": null",
+            $"\"kind\": \"undetermined\", \"reason\": \"{reason}\""
+        )
+
+    let report = parsed body
+    Assert.NotEqual(Undetermined None, report.Incidents.Head.Culprit)
+    Assert.Contains($"\"reason\":\"{reason}\"", serialize report)
+
+[<Theory>]
+[<InlineData("ambiguous")>]
+[<InlineData("noBaseline")>]
+let ``a reason outside the contract is refused`` (reason: string) =
+    let body = contractBody.Replace("\"reason\": null", $"\"reason\": \"{reason}\"")
+    let undetermined = body.Replace("\"kind\": \"modemOrLine\"", "\"kind\": \"undetermined\"")
+    Assert.Equal(Error "incidents[0].culprit.reason", parse undetermined)
+
+[<Fact>]
+let ``a wifiOrRouter culprit parses and is kept`` () =
+    let report = parsed (contractBody.Replace("\"kind\": \"modemOrLine\"", "\"kind\": \"wifiOrRouter\""))
+    Assert.Equal(WifiOrRouterAtFault, report.Incidents.Head.Culprit)
+    Assert.Equal(report, parsed (serialize report))
