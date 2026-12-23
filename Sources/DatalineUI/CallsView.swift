@@ -13,19 +13,20 @@ struct CallsView<Home: View>: View {
             ConsentView(calls: calls, consent: consent)
                 .padding()
         } else {
-            VStack(spacing: 0) {
-                switch calls.screen {
-                case .during(let drop):
-                    DropView(drop: drop, perform: perform)
-                        .padding()
-                case .after(let summary, let status):
-                    SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
-                        .padding()
-                case nil:
-                    home
+            if case .during(let drop) = calls.screen {
+                DropView(drop: drop, perform: perform)
+                    .padding()
+            } else {
+                VStack(spacing: 0) {
+                    if case .after(let summary, let status) = calls.screen {
+                        SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
+                            .padding()
+                    } else {
+                        home
+                    }
+                    ShareBox(calls: calls)
+                        .padding([.horizontal, .bottom])
                 }
-                ShareBox(calls: calls)
-                    .padding([.horizontal, .bottom])
             }
         }
     }
