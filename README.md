@@ -23,11 +23,11 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.
 
-## Call watch
+## Call watch and sharing
 
-The Mac code can record a call and say which part of the connection failed. Nothing in the app starts it on its own yet.
+On a Mac that has been linked, dataline watches Zoom calls, says on screen how to get back on the call when the connection drops, and sends a report of each call to the person who sent the link. An unlinked dataline records and sends nothing. iPhone has none of this.
 
-Once a second it pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs at least 5 bad seconds in the last 60, clearly more than this call usually has.
+While a Zoom process uses the microphone, dataline pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8 once a second. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs at least 5 bad seconds in the last 60, clearly more than this call usually has.
 
 The failed part is the first one past everything that still works. Each part is compared with how it behaved while this call was healthy, so a provider machine that always ignores half its pings is not a failure:
 
@@ -49,22 +49,36 @@ If the Wi‑Fi connection drops after an outage was named, the name stays. If it
 
 The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part, 200 seeded calls for each situation. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
 
-Records are JSON files in `Calls` under the app's Application Support folder.
+### Linking
 
-Debug builds can record without a call, and can fake a failure of one part and everything past it:
+A `dataline://link?code=…` link opens a consent screen. Nothing is requested until Share. Share exchanges the code for a token, which is kept in the Keychain, and by default makes dataline open at login without showing a window. The switch on the main screen stops watching, sending and check-ins at once and deletes reports that haven't been sent. "Remove this link" also ends the device on the server, forgets the token and turns off open at login if dataline turned it on.
+
+### What is sent
+
+One report per call, updated when a drop ends and when the call ends, and a check-in once a day. The format is `CallReport` in Core. It holds the times, the drops and their likely causes, Wi‑Fi signal strength, reply times and addresses along the path, the provider's name and AS number, the time zone and the app version. It never holds the Wi‑Fi network's name, the Mac's public address, location, anything about the meeting, or audio or video.
+
+Records wait as JSON files in `Reports` under the app's Application Support folder until the server accepts them, for at most 14 days. A failed send is retried after 5 seconds, 30 seconds, 2 minutes, 10 minutes and then every 30 minutes, and when the network changes. A record left open by a crash is closed at its last beat and sent at the next launch. A 401 ends sharing until a new link is opened. A 400, 404 or 413 for a finished call is final, so that report is dropped and the screen says it couldn't be sent.
+
+### Debug builds
 
 ```bash
-scripts/mac run -watch 60
-scripts/mac run -watch 60 -fault ispEdge@20-35   # router, homeBox, ispEdge or internet; seconds from the start
+scripts/mac run -server https://example.test   # use another server; release builds ignore it
+scripts/mac run -watch 60                       # treat the launch as a call of this length
+scripts/mac run -watch 60 -fault ispEdge@20-35  # router, homeBox, ispEdge or internet; seconds from the start
+scripts/mac run -demo working -call isp         # a fixed call screen, with no requests
+scripts/mac run -appearance dark                # or light
+scripts/mac run -atLogin                        # start the way a login item does, with no window
 ```
+
+A debug build without `-server` uses `https://dataline.scowalt.com`. On a Mac that isn't linked, `-watch` writes its record to `Calls` and quits without sending it. `-call` takes any case of `CallSample`, such as `consent`, `wifi`, `vpn`, `sent`, `waiting`, `paused` or `refused`.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `Core/` | `DatalineCore`: facts, the verdict rule, advice text, quality math and the copyable report. Builds and tests on Linux and macOS. |
-| `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets. |
-| `Sources/DatalineUI` | The shared SwiftUI screen. |
+| `Core/` | `DatalineCore`: facts, the verdict rule, advice text, quality math, the copyable report, call attribution, the call report format and the call screen's text. `DatalineSharing`: the report outbox and the linking state. Both build and test on Linux and macOS. |
+| `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets, plus Zoom call detection, the Keychain and open at login on Mac. |
+| `Sources/DatalineUI` | The shared SwiftUI screen, and the Mac's consent and call screens. |
 | `Sources/Dataline` | The iPhone app, built with xtool. |
 | `Mac/` | The Mac menu bar app: an XcodeGen project around `Mac/Sources`. |
 | `docs/spec.md` | The product spec. |
