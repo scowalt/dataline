@@ -32,11 +32,13 @@ public struct Drop: Sendable, Equatable {
     public var kind: Incident.Kind
     public var culprit: Culprit
     public var start: Date
+    public var lostCable: Bool
 
-    public init(kind: Incident.Kind, culprit: Culprit, start: Date) {
+    public init(kind: Incident.Kind, culprit: Culprit, start: Date, lostCable: Bool = false) {
         self.kind = kind
         self.culprit = culprit
         self.start = start
+        self.lostCable = lostCable
     }
 
     public func headline(at now: Date) -> String {
@@ -49,6 +51,7 @@ public struct Drop: Sendable, Equatable {
 
     public var explanation: String {
         let slow = kind == .degraded
+        if lostCable { return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection." }
         return switch culprit {
         case .wifi:
             slow ? "Your Wi‑Fi signal is too weak for video here." : "Your Wi‑Fi signal got too weak."
@@ -72,7 +75,8 @@ public struct Drop: Sendable, Equatable {
     }
 
     public var firstStep: String? {
-        switch culprit {
+        if lostCable { return "Check the network cable first: unplug it, plug it back in, and see that your router has power." }
+        return switch culprit {
         case .wifi: "Move closer to your router."
         case .undetermined(.vpn): "Turn off your VPN."
         default: nil
@@ -133,7 +137,7 @@ public struct CallSummary: Sendable, Equatable {
     public var start: Date
     public var end: Date
     public var rows: [Row]
-    public var culprits: [Culprit]
+    public var causes: [String]
 
     public var headline: String {
         let times = switch rows.count {
@@ -148,13 +152,14 @@ public struct CallSummary: Sendable, Equatable {
     }
 
     public var cause: String {
-        let sentences = Set(culprits.map(Self.sentence))
+        let sentences = Set(causes)
         guard sentences.count == 1, let only = sentences.first else { return "It didn't have the same cause every time." }
         return only
     }
 
-    static func sentence(_ culprit: Culprit) -> String {
-        switch culprit {
+    static func sentence(_ culprit: Culprit, lostCable: Bool) -> String {
+        if lostCable { return "Your Mac lost its wired connection, so check the cable first." }
+        return switch culprit {
         case .wifi: "Your Wi‑Fi signal was too weak."
         case .wifiOrRouter: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
         case .router: "The trouble was at your router."
@@ -175,11 +180,11 @@ public enum CallScreen: Sendable, Equatable {
     public init?(call: CallRecord, report: ReportStatus) {
         guard let end = call.end else {
             guard let open = call.incidents.last, open.end == nil else { return nil }
-            self = .during(Drop(kind: open.kind, culprit: open.culprit, start: open.start))
+            self = .during(Drop(kind: open.kind, culprit: open.culprit, start: open.start, lostCable: open.lostCable))
             return
         }
         guard !call.incidents.isEmpty else { return nil }
         let rows = call.incidents.map { CallSummary.Row(start: $0.start, seconds: ($0.end ?? end).timeIntervalSince($0.start), kind: $0.kind) }
-        self = .after(CallSummary(start: call.start, end: end, rows: rows, culprits: call.incidents.map(\.culprit)), report)
+        self = .after(CallSummary(start: call.start, end: end, rows: rows, causes: call.incidents.map { CallSummary.sentence($0.culprit, lostCable: $0.lostCable) }), report)
     }
 }

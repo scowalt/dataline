@@ -25,6 +25,7 @@ private let contractExample = """
       "endedAt": "2026-12-29T19:15:41Z",
       "kind": "outage",
       "culprit": { "kind": "modemOrLine", "homeBoxAnswered": true, "reason": null },
+      "linkLost": false,
       "during": { "wifiSignalDBm": -52, "legs": [{ "leg": "router", "medianMs": 4, "lossPercent": 0 }] },
       "after": { "wifiSignalDBm": -52, "legs": [] },
       "series": [[-30, -52, 4, 6, 11, 18]],
@@ -173,6 +174,107 @@ private func shape(_ value: Any) -> String {
         record.path = PathMap(router: "172.20.10.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1"], answeredWhileHealthy: [.router, .internet])
         let legs = try #require(try report(record)["legs"] as? [[String: Any]])
         #expect(legs.first?["address"] as? String == "192.168.1.1")
+    }
+}
+
+@Suite struct CallReportLinkLostTests {
+    private let start = date("2026-12-29T19:00:00Z")
+    private let cable = LinkReading.wired
+    private let wifi = LinkReading.wifi(WiFiReading(signalDBm: -52))
+
+    private struct Phase {
+        var link: LinkReading
+        var internet: Double?
+        var router: Double? = 4
+        var seconds: Int
+    }
+
+    private func call(_ phases: [Phase], then path2: PathMap? = nil) -> CallRecord {
+        var watch = CallWatch(app: "us.zoom.xos", start: start, path: path)
+        var notes = CallNotes(timeZone: "UTC")
+        var second = 0
+        for phase in phases {
+            for _ in 0..<phase.seconds {
+                let lost = phase.link == .disconnected
+                let beat = Beat(
+                    time: start.addingTimeInterval(Double(second)),
+                    link: phase.link,
+                    route: .direct,
+                    router: Reply(milliseconds: lost ? nil : phase.router),
+                    homeBox: Reply(milliseconds: lost || phase.router == nil ? nil : 6),
+                    ispEdge: Reply(milliseconds: lost || phase.internet == nil ? nil : 11),
+                    internet: [Reply(milliseconds: phase.internet)]
+                )
+                watch.add(beat)
+                notes.add(beat)
+                second += 1
+            }
+        }
+        return notes.annotate(watch.record)
+    }
+
+    private func sent(_ record: CallRecord) throws -> [(kind: String, culprit: String, linkLost: Bool?)] {
+        try #require(try report(record)["incidents"] as? [[String: Any]]).map {
+            ($0["kind"] as? String ?? "", ($0["culprit"] as? [String: Any])?["kind"] as? String ?? "", $0["linkLost"] as? Bool)
+        }
+    }
+
+    private func healthy(_ link: LinkReading, seconds: Int = 30) -> Phase { Phase(link: link, internet: 20, seconds: seconds) }
+    private func gone(seconds: Int) -> Phase { Phase(link: .disconnected, internet: nil, seconds: seconds) }
+
+    @Test func aConnectionThatVanishesFirstIsLost() throws {
+        let found = try sent(call([healthy(wifi), gone(seconds: 20), healthy(wifi)]))
+        #expect(found.map(\.culprit) == ["wifiOrRouter"])
+        #expect(found.map(\.linkLost) == [true])
+    }
+
+    @Test func aRouterThatGoesQuietWhileConnectedIsNotALostLink() throws {
+        let quiet = Phase(link: wifi, internet: nil, router: nil, seconds: 20)
+        let found = try sent(call([healthy(wifi), quiet, healthy(wifi)]))
+        #expect(found.map(\.culprit) == ["router"])
+        #expect(found.map(\.linkLost) == [false])
+    }
+
+    @Test func switchingToAHotspotLaterDoesNotMakeItLost() throws {
+        let down = Phase(link: wifi, internet: nil, seconds: 10)
+        let found = try sent(call([healthy(wifi), down, gone(seconds: 8), healthy(wifi)]))
+        #expect(found.map(\.linkLost) == [false])
+    }
+
+    @Test func repeatedShortDisconnectsAreLostLinksAndSlownessWithABlipIsNot() throws {
+        let blips = Array(repeating: [healthy(wifi, seconds: 9), gone(seconds: 1)], count: 4).flatMap(\.self)
+        let repeated = try sent(call([healthy(wifi, seconds: 40)] + blips + [healthy(wifi, seconds: 90)]))
+        #expect(repeated.map(\.kind) == ["degraded"])
+        #expect(repeated.map(\.linkLost) == [true])
+        let slow = Phase(link: wifi, internet: 420, seconds: 60)
+        let slowness = try sent(call([healthy(wifi), slow, gone(seconds: 2), slow, healthy(wifi, seconds: 90)]))
+        #expect(slowness.map(\.kind) == ["degraded"])
+        #expect(slowness.map(\.linkLost) == [false])
+    }
+
+    @Test func aLostCableTellsHerToCheckTheCableFirst() throws {
+        let record = call([healthy(cable), gone(seconds: 20)])
+        #expect(try sent(record).map(\.culprit) == ["router"])
+        #expect(try sent(record).map(\.linkLost) == [true])
+        var open = record
+        open.end = nil
+        guard case .during(let drop) = CallScreen(call: open, report: .waiting) else { Issue.record("expected a drop"); return }
+        #expect(drop.explanation == "Your Mac lost its wired connection.")
+        #expect(drop.firstStep == "Check the network cable first: unplug it, plug it back in, and see that your router has power.")
+        #expect(drop.hotspotStep.hasPrefix("Still stuck? "))
+        var closed = record
+        closed.closeAtLastBeat()
+        guard case .after(let summary, _) = CallScreen(call: closed, report: .sent) else { Issue.record("expected a summary"); return }
+        #expect(summary.cause == "Your Mac lost its wired connection, so check the cable first.")
+    }
+
+    @Test func aRouterThatStopsAnsweringOnACableIsNotABadCable() throws {
+        let quiet = Phase(link: cable, internet: nil, router: nil, seconds: 20)
+        var open = call([healthy(cable), quiet])
+        open.end = nil
+        guard case .during(let drop) = CallScreen(call: open, report: .waiting) else { Issue.record("expected a drop"); return }
+        #expect(drop.explanation == "Your router stopped answering.")
+        #expect(drop.firstStep == nil)
     }
 }
 
