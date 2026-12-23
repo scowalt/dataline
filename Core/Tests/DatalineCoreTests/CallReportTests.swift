@@ -232,6 +232,12 @@ private func shape(_ value: Any) -> String {
 }
 
 @Suite struct CallReportPrivacyTests {
+    @Test func thePublicAddressIsReadFromTheProviderLookupSoItCanBeHidden() {
+        let meta = Data(#"{"asn":64500,"asOrganization":"Example ISP","clientIp":"203.0.113.77"}"#.utf8)
+        #expect(Provider.clientAddress(cloudflareMeta: meta) == "203.0.113.77")
+        #expect(Provider.clientAddress(cloudflareMeta: Data("{}".utf8)) == nil)
+    }
+
     @Test func nothingOnTheNeverSentListIsEncoded() throws {
         let publicAddress = "203.0.113.77"
         var record = exampleRecord()

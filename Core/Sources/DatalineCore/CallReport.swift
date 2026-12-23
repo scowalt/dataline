@@ -209,7 +209,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
         timeZone = record.timeZone ?? "UTC"
         link = record.medium?.rawValue ?? "other"
         vpn = record.usedVPN ?? false
-        provider = record.provider.map { ProviderName(name: String($0.name.prefix(200)), asn: $0.asn) }
+        provider = record.provider.map { ProviderName(name: String($0.label.prefix(200)), asn: $0.asn) }
         legs = Leg.allCases.map { leg in
             let address = leg == .internet ? nil : path.address(of: leg, target: 0)
             return LegSetup(leg: leg, address: address == hidden ? nil : address, answeredWhenHealthy: path.answeredWhileHealthy.contains(leg))

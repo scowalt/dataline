@@ -8,27 +8,55 @@ import AppKit
 
 struct ChainView: View {
     let hops: [Hop]
-    let verdict: Verdict
     let platform: Platform
     let provider: Provider?
     let route: Route
+    let brokenColor: Color
+    let summary: String
+    let state: (Hop) -> HopState
+
+    init(hops: [Hop], verdict: Verdict, platform: Platform, provider: Provider?, route: Route) {
+        self.hops = hops
+        self.platform = platform
+        self.provider = provider
+        self.route = route
+        if case .signInNeeded = verdict { brokenColor = .orange } else { brokenColor = .red }
+        if let broken = verdict.brokenHop {
+            summary = "Connection stops at \(broken.label)."
+        } else {
+            let vpn = route == .vpn ? " Traffic goes through a VPN." : ""
+            summary = (provider.map { "Every step to the internet works, through \($0.label)." } ?? "Every step to the internet works.") + vpn
+        }
+        state = verdict.state(of:)
+    }
+
+    init(links: [ChainLink], brokenColor: Color) {
+        hops = links.map(\.hop)
+        platform = .macOS
+        provider = nil
+        route = .direct
+        self.brokenColor = brokenColor
+        summary = links.first { $0.state == .broken }.map { "Connection stops at \($0.hop.label)." } ?? ""
+        let states = Dictionary(uniqueKeysWithValues: links.map { ($0.hop, $0.state) })
+        state = { states[$0] ?? .unchecked }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(hops.enumerated()), id: \.element) { index, hop in
                 if index > 0 {
-                    connector(to: verdict.state(of: hop), tunneled: hop == .internet && route == .vpn)
+                    connector(to: state(hop), tunneled: hop == .internet && route == .vpn)
                 }
                 node(hop)
             }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityLabel(summary)
     }
 
     func node(_ hop: Hop) -> some View {
-        let state = verdict.state(of: hop)
+        let state = state(hop)
         return VStack(spacing: 6) {
             icon(hop)
                 .foregroundStyle(state == .unchecked ? Color.secondary : Color.primary)
@@ -108,11 +136,6 @@ struct ChainView: View {
         }
     }
 
-    var brokenColor: Color {
-        if case .signInNeeded = verdict { return .orange }
-        return .red
-    }
-
     func color(_ state: HopState) -> Color {
         switch state {
         case .ok: .green
@@ -128,14 +151,6 @@ struct ChainView: View {
         case .signIn: "key"
         case .internet: "globe"
         }
-    }
-
-    var accessibilitySummary: String {
-        guard let broken = verdict.brokenHop else {
-            let vpn = route == .vpn ? " Traffic goes through a VPN." : ""
-            return (provider.map { "Every step to the internet works, through \($0.label)." } ?? "Every step to the internet works.") + vpn
-        }
-        return "Connection stops at \(broken.label)."
     }
 }
 

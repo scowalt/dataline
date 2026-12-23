@@ -122,9 +122,10 @@ public final class Sharing {
     }
 
     public func setSharing(_ on: Bool) async {
-        state = state.after(on ? .switchedOn : .switchedOff)
+        let next = state.after(on ? .switchedOn : .switchedOff)
+        if next.isOn { await outbox.open() }
+        state = next
         if state.isOn {
-            await outbox.open()
             await checkInIfDue()
         } else {
             await outbox.close()

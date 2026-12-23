@@ -19,7 +19,7 @@ public enum CallChange: Sendable, Equatable {
 
 public struct CallPresence: Sendable {
     static let callAppPrefix = "us.zoom."
-    static let graceSeconds = 15.0
+    public static let graceSeconds = 15.0
 
     private var call: (app: String, lastActive: Date)?
 

@@ -3,9 +3,10 @@ import CoreWLAN
 import DatalineCore
 import Foundation
 import Network
-import os
 
 public actor CallMonitor {
+    public typealias Sink = @Sendable (CallRecord) async -> Void
+
     private struct Headline: Equatable {
         var culprit: Culprit
         var closed: Bool
@@ -15,16 +16,13 @@ public actor CallMonitor {
     private static let traceInterval = Duration.seconds(15)
     private static let relearnInterval = Duration.seconds(30)
     private static let saveInterval = Duration.seconds(15)
-    private static let logger = Logger(subsystem: "com.scowalt.dataline", category: "calls")
-
-    private static var recordsDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "Calls", directoryHint: .isDirectory)
-    }
-
-    private let recordURL: URL
     private let app: String
     private let interfaces = NWPathMonitor()
     private var watch: CallWatch?
+    private var notes = CallNotes(timeZone: TimeZone.current.identifier)
+    private var endLimit = Date.distantFuture
+    private var save: Sink = { _ in }
+    private var changed: Sink = { _ in }
     private var learnedAt = ContinuousClock.now
     private var tracedAt: ContinuousClock.Instant?
     private var tracing: Task<Void, Never>?
@@ -40,11 +38,15 @@ public actor CallMonitor {
 
     public init(app: String) {
         self.app = app
-        let stamp = Date().formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
-        recordURL = Self.recordsDirectory.appending(path: "\(stamp).json")
     }
 
-    public func run() async -> CallRecord {
+    public func end(by date: Date) {
+        endLimit = date
+    }
+
+    public func run(save: @escaping Sink, changed: @escaping Sink = { _ in }) async -> CallRecord {
+        self.save = save
+        self.changed = changed
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching a call")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         interfaces.start(queue: DispatchQueue(label: "dataline.call.interfaces"))
@@ -54,7 +56,7 @@ public actor CallMonitor {
         watch = CallWatch(app: app, start: start, path: await Self.learnPath())
         learnedAt = .now
         let lookup = Task {
-            if let provider = await Probes.provider() { identify(provider) }
+            if let found = await Probes.lookUpProvider() { identify(found.provider, publicAddress: found.publicAddress) }
         }
 
         var next = ContinuousClock.now
@@ -62,22 +64,28 @@ public actor CallMonitor {
             await relearnIfNeeded()
             await beat()
             traceIfNeeded()
-            saveIfDue()
+            await saveIfDue()
             next = max(next + Self.beatInterval, .now)
             try? await Task.sleep(until: next, clock: .continuous)
         }
 
         await tracing?.value
+        lookup.cancel()
         await lookup.value
-        watch!.end(at: Date())
-        save()
-        return watch!.record
+        watch!.end(at: min(Date(), endLimit))
+        await store()
+        return record!
     }
 
-    private func identify(_ provider: Provider) {
+    private var record: CallRecord? {
+        watch.map { notes.annotate($0.record) }
+    }
+
+    private func identify(_ provider: Provider, publicAddress: String?) {
         var provider = provider
         provider.logo = nil
         watch?.provider = provider
+        notes.publicAddress = publicAddress
     }
 
     private func beat() async {
@@ -98,6 +106,7 @@ public actor CallMonitor {
         #endif
         reachedInternet = beat.internet.contains { $0.milliseconds != nil }
         watch!.add(beat)
+        notes.add(beat)
     }
 
     private func relearnIfNeeded() async {
@@ -135,20 +144,17 @@ public actor CallMonitor {
         watch?.incidents.map { Headline(culprit: $0.culprit, closed: $0.end != nil) } ?? []
     }
 
-    private func saveIfDue() {
+    private func saveIfDue() async {
         if let saved, saved.headlines == headlines, ContinuousClock.now - saved.at < Self.saveInterval { return }
-        save()
+        let isNews = saved?.headlines != headlines
+        await store()
+        if isNews, let record { await changed(record) }
     }
 
-    private func save() {
-        guard let record = watch?.record else { return }
-        do {
-            try FileManager.default.createDirectory(at: recordURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try CallRecord.encoder().encode(record).write(to: recordURL, options: .atomic)
-            saved = (headlines, .now)
-        } catch {
-            Self.logger.error("Couldn't save the call record: \(error.localizedDescription, privacy: .public)")
-        }
+    private func store() async {
+        guard let record else { return }
+        saved = (headlines, .now)
+        await save(record)
     }
 
     private func linkReading() -> LinkReading {

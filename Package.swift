@@ -24,12 +24,19 @@ let package = Package(
     targets: [
         .target(
             name: "DatalineKit",
-            dependencies: [.product(name: "DatalineCore", package: "Core")],
+            dependencies: [
+                .product(name: "DatalineCore", package: "Core"),
+                .product(name: "DatalineSharing", package: "Core", condition: .when(platforms: [.macOS])),
+            ],
             swiftSettings: approachableConcurrency
         ),
         .target(
             name: "DatalineUI",
-            dependencies: ["DatalineKit", .product(name: "DatalineCore", package: "Core")],
+            dependencies: [
+                "DatalineKit",
+                .product(name: "DatalineCore", package: "Core"),
+                .product(name: "DatalineSharing", package: "Core", condition: .when(platforms: [.macOS])),
+            ],
             swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)]
         ),
         .target(

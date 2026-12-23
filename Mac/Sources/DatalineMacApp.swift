@@ -5,13 +5,10 @@ import SwiftUI
 
 @main
 struct DatalineMacApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: MacAppDelegate
     @State private var model = AppModel(platform: .macOS, arguments: ProcessInfo.processInfo.arguments)
 
-    #if DEBUG
-    init() {
-        HeadlessWatch.startIfAsked(ProcessInfo.processInfo.arguments)
-    }
-    #endif
+    private var calls: CallSharing { delegate.calls }
 
     var body: some Scene {
         Window("dataline", id: "main") {
@@ -24,7 +21,7 @@ struct DatalineMacApp: App {
         MenuBarExtra {
             home
         } label: {
-            Image(systemName: symbol)
+            MenuBarLabel(symbol: symbol, calls: calls)
                 .task { await model.watchNetwork() }
                 .task { await refreshEveryMinute() }
         }
@@ -32,7 +29,7 @@ struct DatalineMacApp: App {
     }
 
     var home: some View {
-        HomeView(model: model)
+        HomeView(model: model, calls: calls)
             .frame(width: 380)
             .onAppear { Task { await model.checkIfOlder(than: 10) } }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -41,7 +38,8 @@ struct DatalineMacApp: App {
     }
 
     var symbol: String {
-        switch model.verdict {
+        if calls.isInDrop { return "exclamationmark.triangle.fill" }
+        return switch model.verdict {
         case nil: "wifi"
         case .working: "wifi"
         case .slow: "wifi.exclamationmark"
@@ -56,5 +54,20 @@ struct DatalineMacApp: App {
             try? await Task.sleep(for: .seconds(60))
             await model.check()
         }
+    }
+}
+
+struct MenuBarLabel: View {
+    let symbol: String
+    let calls: CallSharing
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(systemName: symbol)
+            .onChange(of: calls.consent?.link, initial: true) { _, link in
+                guard link != nil else { return }
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
     }
 }

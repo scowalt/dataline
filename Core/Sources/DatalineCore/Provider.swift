@@ -32,6 +32,13 @@ public struct Provider: Sendable, Equatable, Codable {
         self.init(name: name, asn: meta.asn, city: city?.isEmpty == false ? city : nil)
     }
 
+    public static func clientAddress(cloudflareMeta data: Data) -> String? {
+        struct Meta: Decodable {
+            var clientIp: String?
+        }
+        return (try? JSONDecoder().decode(Meta.self, from: data))?.clientIp
+    }
+
     public var peeringDBURL: URL? {
         asn.flatMap { URL(string: "https://www.peeringdb.com/api/net?asn=\($0)&fields=name,website") }
     }
