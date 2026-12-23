@@ -99,9 +99,9 @@ struct SummaryView: View {
             if summary.rows.count > 6 {
                 ScrollView { rows }
                     .frame(height: 260)
-                    .background(Color.card, in: .rect(cornerRadius: 14))
+                    .background(Color.callCard, in: .rect(cornerRadius: 14))
             } else {
-                rows.background(Color.card, in: .rect(cornerRadius: 14))
+                rows.background(Color.callCard, in: .rect(cornerRadius: 14))
             }
 
             Text("\(summary.cause) \(status.sentence(sharingWith: sharingWith))")
@@ -297,11 +297,15 @@ struct ConsentView: View {
     }
 }
 
+private extension Color {
+    static var callCard: Color { .primary.opacity(0.05) }
+}
+
 private extension View {
     func card() -> some View {
         frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(Color.card, in: .rect(cornerRadius: 14))
+            .background(Color.callCard, in: .rect(cornerRadius: 14))
     }
 }
 #endif
