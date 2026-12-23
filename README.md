@@ -59,6 +59,68 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 
 `scripts/appstore renew` repeats steps 4 and 5 when a certificate is within 30 days of expiring or a profile has changed, and prints nothing otherwise. A monthly bb automation on beegent, "dataline: renew App Store signing" in the dataline project, runs it from `origin/main` on the 3rd at 9:47 New York time and sends a push notification when it renews or fails.
 
+## Call reports
+
+The server for shared call reports is a Cloudflare Worker in `worker/`, at `dataline.scowalt.com`. It takes reports from a linked Mac, shows Scott which part of the path caused each drop, and raises one alert per call with trouble. The app side of sharing isn't built yet. The Worker isn't deployed yet either.
+
+| Path | Who | What |
+| --- | --- | --- |
+| `/` | Scott | Drops by cause, every call, and what to have them do |
+| `/calls/<id>` | Scott | One call: the cause, the chain with the break, steps, drops and measurements. Opening it clears the alert. |
+| `/links` | Scott | Make a join link, stop sharing, delete a device and its reports |
+| `/join/<code>` | Public | Says what is shared and opens `dataline://link?code=<code>`. Loading it doesn't use the code. |
+| `/v1/*` | Device token | The API below |
+| `/health` | Public | `{"ok":true}` |
+
+Scott's pages sit behind Cloudflare Access, and the Worker checks the Access token's signature, audience, issuer and expiry itself. With `ACCESS_ISSUER` or `ACCESS_AUD` empty it refuses them.
+
+### API
+
+| Request | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /v1/link` | `{"code":"..."}` | 200 `{"token":"...","sharingWith":"Scott"}` | 404 for a used, expired or unknown code |
+| `PUT /v1/calls/<uuid>` | A report | 204 | 400 unreadable, 401 sharing ended, 404 another device's call, 413 over 256 KB |
+| `POST /v1/checkin` | `{"appVersion":"..."}` | 204 | 400, 401 |
+| `DELETE /v1/device` | | 204, and the token stops working | 401 |
+
+A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (null while the call is open), `timeZone`, `link` (`wifi`, `wired`, `other`), `vpn`, `provider` (`name`, `asn`, or null), `legs` and `incidents`. `worker/tests/worker/support/reports.ts` builds complete ones. A leg is `router`, `homeBox`, `ispEdge` or `internet`, with `address` and `answeredWhenHealthy`. An incident has `startedAt`, `endedAt`, `kind` (`outage`, `degraded`), `culprit`, `during`, `after`, `series` and `traces`. `culprit.kind` is `wifi`, `wifiOrRouter`, `router`, `modemOrLine` (with `homeBoxAnswered`), `isp` or `undetermined` (with `reason`: `noHealthyBaseline`, `routerNeverAnswered`, `ispEdgeUnknown`, `vpn`). A `series` row is `[seconds, signal dBm, router ms, homeBox ms, ispEdge ms, internet ms]`, at most 180 rows.
+
+Sending the same call again replaces it, except that a report without `endedAt` never replaces a finished one. Fields outside this list are dropped. The Wi‑Fi network's name, the Mac's public address, location, meeting details, audio and video are never part of a report.
+
+The first finished report of a call with trouble raises a P2 alert, source `dataline`, key `call:<id>`, with no name, provider or address in it. A cron every 5 minutes retries alerts and clears that failed. A daily cron deletes reports 180 days after they arrived and expired join codes, then sends the heartbeat `dataline/upkeep`.
+
+### Build and test
+
+```bash
+cd worker
+dotnet tool restore
+dotnet restore Dataline.Worker.slnx --locked-mode
+dotnet test Dataline.Worker.slnx
+bun install --frozen-lockfile --ignore-scripts
+bun run build && bun run test
+```
+
+The Bun tests run the compiled Worker in `wrangler dev` with a local D1 and a fake alerts router. `wrangler dev` needs Node, which `.mise.toml` pins.
+
+### Set up production
+
+`.woodpecker/deploy.yaml` runs only when started by hand, and can't succeed until all of this exists:
+
+1. A D1 database named `dataline`. Put its ID in `worker/wrangler.jsonc` in place of `REPLACE_WITH_DATALINE_D1_DATABASE_ID`.
+2. Cloudflare Access: an application for `dataline.scowalt.com` that lets in only Scott, and bypass applications for `dataline.scowalt.com/v1/*`, `/join/*` and `/health`. Put the first application's audience tag in `ACCESS_AUD` in `worker/wrangler.jsonc`.
+3. With an account-wide token, once, from `worker/` after a build: `wrangler d1 migrations apply dataline --remote`, then `wrangler deploy`. This creates the Worker `dataline`, its custom domain and its two cron triggers. The pipeline can't create or change those, so repeat `wrangler deploy` by hand when the routes or crons change.
+4. Worker secrets: `ALERTS_TOKEN`, the token of a new alerts router source `dataline` (add it to `SOURCE_TOKENS`), and `ERROR_TRACKING_HOST` and `ERROR_TRACKING_KEY` for PostHog project 308110. Without the last two, error reporting is off.
+5. An account token `dataline-deploy (woodpecker)` with Individual Workers Editor on the `dataline` Worker and D1 Write. Keep it in Infisical `mission-control/dev` and add it to the token rotation.
+6. Activate `scowalt/dataline` in Woodpecker with `trusted.security` off, and add the token as the secret `cloudflare_api_token` for `push` and `manual` events.
+
+Then run the pipeline by hand once. To deploy on every merge, add this to `when` at the top of `.woodpecker/deploy.yaml`:
+
+```yaml
+  - event: push
+    branch: main
+    path: ["worker/**", ".woodpecker/**"]
+```
+
 ## Known limits
 
 - The network name shows as "Wi‑Fi" until you tap "Show network name" and allow Location access, which iOS and macOS require before they reveal it. On iPhone it also needs the Access Wi‑Fi Information entitlement, which only App Store signing adds, so simulator builds always show "Wi‑Fi".
