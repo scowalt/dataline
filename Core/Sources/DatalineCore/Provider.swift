@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Provider: Sendable, Equatable {
+public struct Provider: Sendable, Equatable, Codable {
     public var name: String
     public var asn: Int?
     public var city: String?

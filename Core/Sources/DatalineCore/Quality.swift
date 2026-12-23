@@ -1,6 +1,6 @@
 import Foundation
 
-public struct LatencyStats: Sendable, Equatable {
+public struct LatencyStats: Sendable, Equatable, Codable {
     public var medianMs: Double
     public var jitterMs: Double
     public var lossPercent: Double

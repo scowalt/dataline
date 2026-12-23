@@ -18,7 +18,7 @@ public struct InterfaceAddress: Sendable, Equatable {
     var isLinkLocal: Bool { address.hasPrefix("169.254.") }
 }
 
-public enum Route: Sendable, Equatable {
+public enum Route: String, Sendable, Equatable, Codable {
     case direct
     case vpnBypassed
     case vpn
