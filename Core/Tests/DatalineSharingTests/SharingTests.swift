@@ -104,6 +104,18 @@ private struct Rig {
         #expect(!rig.loginItem.isOn)
     }
 
+    @Test func launchingGetsReadyToRecordWithoutWaitingForTheServer() async throws {
+        let rig = Rig()
+        try await rig.sharing().link(code, openAtLogin: false)
+        let before = rig.paths.count
+        rig.server.answer { _ in .init(status: 204, delay: 3) }
+        rig.clock.now += 48 * 3600
+        let relaunched = rig.sharing()
+        await relaunched.start()
+        #expect(rig.paths.count == before)
+        #expect(await relaunched.outbox.begin() != nil)
+    }
+
     @Test func checkInIsOnceADay() async throws {
         let rig = Rig()
         let sharing = rig.sharing()

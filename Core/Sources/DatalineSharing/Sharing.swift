@@ -86,7 +86,6 @@ public final class Sharing {
         }
         await outbox.open()
         await outbox.recover()
-        await sendWhatIsDue()
     }
 
     public func sendWhatIsDue() async {

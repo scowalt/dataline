@@ -97,6 +97,7 @@ public final class CallSharing {
         Task {
             await sharing.start()
             follow()
+            await sharing.sendWhatIsDue()
         }
         Task {
             for await _ in PathChanges.stream() {
