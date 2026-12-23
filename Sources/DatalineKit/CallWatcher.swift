@@ -11,7 +11,7 @@ public final class CallWatcher {
         var task: Task<Void, Never>
     }
 
-    private static let logger = Logger(subsystem: "com.scowalt.dataline", category: "calls")
+    private nonisolated static let logger = Logger(subsystem: "com.scowalt.dataline", category: "calls")
 
     public var updated: (CallRecord) -> Void = { _ in }
     public var ended: (UUID, CallRecord) -> Void = { _, _ in }

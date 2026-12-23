@@ -1,8 +1,6 @@
-#if os(macOS) && DEBUG
-import DatalineCore
 import Foundation
 
-enum CallSample: String {
+public enum CallSample: String, CaseIterable, Sendable {
     case consent
     case consentRefused
     case before
@@ -23,22 +21,13 @@ enum CallSample: String {
     case paused
     case refused
 
-    var state: SharingState {
+    public var state: SharingState {
         switch self {
         case .consent, .consentRefused: .notLinked
         case .paused: .paused(sharingWith: "Sam")
         case .refused: .refused(sharingWith: "Sam")
         default: .on(sharingWith: "Sam")
         }
-    }
-
-    var consent: CallSharing.Consent? {
-        guard self == .consent || self == .consentRefused,
-              let link = URL(string: "dataline://link?code=sample-sample-sample").flatMap(JoinLink.init)
-        else { return nil }
-        var consent = CallSharing.Consent(link: link)
-        if self == .consentRefused { consent.phase = .failed(.linkDoesNotWork) }
-        return consent
     }
 
     private var culprit: Culprit? {
@@ -54,17 +43,17 @@ enum CallSample: String {
         case .routerSilent: .undetermined(.routerNeverAnswered)
         case .ispEdgeUnknown: .undetermined(.ispEdgeUnknown)
         case .vpn: .undetermined(.vpn)
-        default: nil
+        case .consent, .consentRefused, .before, .sent, .waiting, .paused, .refused: nil
         }
     }
 
-    var live: CallRecord? {
+    public var live: CallRecord? {
         guard let culprit else { return nil }
-        let start = Date().addingTimeInterval(-600)
-        return record(start: start, end: nil, drops: [(self == .slow ? .degraded : .outage, culprit, Date().addingTimeInterval(-40), nil)])
+        let now = Date()
+        return record(start: now.addingTimeInterval(-600), end: nil, drops: [(self == .slow ? .degraded : .outage, culprit, now.addingTimeInterval(-40), nil)])
     }
 
-    var finished: CallRecord? {
+    public var finished: CallRecord? {
         guard self == .sent || self == .waiting else { return nil }
         let start = Date(timeIntervalSince1970: 1_798_570_800)
         return record(start: start, end: start.addingTimeInterval(2820), drops: [
@@ -72,9 +61,6 @@ enum CallSample: String {
             (.degraded, .modemOrLine(homeBoxAnswered: true), start.addingTimeInterval(1860), start.addingTimeInterval(1965)),
         ])
     }
-
-    var accepted: Bool { self == .sent }
-    var stopped: ReportStatus? { nil }
 
     private func record(start: Date, end: Date?, drops: [(Incident.Kind, Culprit, Date, Date?)]) -> CallRecord {
         let path = PathMap(router: "192.168.1.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1"])
@@ -84,4 +70,3 @@ enum CallSample: String {
         return record
     }
 }
-#endif

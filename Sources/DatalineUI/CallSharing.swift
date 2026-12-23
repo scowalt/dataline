@@ -185,13 +185,17 @@ public final class CallSharing {
     private func show(_ sample: CallSample) {
         isSample = true
         state = sample.state
-        consent = sample.consent
         live = sample.live
         if let record = sample.finished {
             let id = UUID()
-            finished = Finished(id: id, record: record, stopped: sample.stopped)
-            if sample.accepted { acceptedReports.insert(id) }
+            finished = Finished(id: id, record: record)
+            if sample == .sent { acceptedReports.insert(id) }
         }
+        guard sample == .consent || sample == .consentRefused,
+              let link = URL(string: "dataline://link?code=sample-sample-sample").flatMap(JoinLink.init)
+        else { return }
+        consent = Consent(link: link)
+        if sample == .consentRefused { consent?.phase = .failed(.linkDoesNotWork) }
     }
     #endif
 }
