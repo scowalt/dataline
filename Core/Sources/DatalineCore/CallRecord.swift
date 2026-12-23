@@ -39,6 +39,44 @@ public struct LegStats: Sendable, Equatable, Codable {
     public var latency: LatencyStats?
 }
 
+public enum Medium: String, Sendable, Codable {
+    case wifi
+    case wired
+}
+
+public struct CallNotes: Sendable {
+    public var timeZone: String
+    public var publicAddress: String?
+    private var lastBeat: Date?
+    private var medium: Medium?
+    private var usedVPN = false
+
+    public init(timeZone: String) {
+        self.timeZone = timeZone
+    }
+
+    public mutating func add(_ beat: Beat) {
+        lastBeat = beat.time
+        if beat.route == .vpn { usedVPN = true }
+        guard medium == nil else { return }
+        switch beat.link {
+        case .wifi: medium = .wifi
+        case .wired: medium = .wired
+        case .disconnected: break
+        }
+    }
+
+    public func annotate(_ record: CallRecord) -> CallRecord {
+        var record = record
+        record.lastBeat = lastBeat
+        record.medium = medium
+        record.usedVPN = usedVPN
+        record.timeZone = timeZone
+        record.publicAddress = publicAddress
+        return record
+    }
+}
+
 public struct CallRecord: Sendable, Equatable, Codable {
     public static let currentSchemaVersion = 1
 
@@ -50,6 +88,20 @@ public struct CallRecord: Sendable, Equatable, Codable {
     public var provider: Provider?
     public var incidents: [Incident]
     public var stats: [LegStats]
+    public var lastBeat: Date?
+    public var medium: Medium?
+    public var usedVPN: Bool?
+    public var timeZone: String?
+    public var publicAddress: String?
+
+    public mutating func closeAtLastBeat() {
+        guard end == nil else { return }
+        let time = lastBeat ?? start
+        for index in incidents.indices where incidents[index].end == nil {
+            incidents[index].end = max(time, incidents[index].start)
+        }
+        end = time
+    }
 
     public static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()

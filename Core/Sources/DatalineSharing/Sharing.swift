@@ -1,0 +1,178 @@
+import DatalineCore
+import Foundation
+
+public protocol TokenStore: Sendable {
+    func read() -> String?
+    func write(_ token: String) throws
+    func delete()
+}
+
+@MainActor
+public protocol LoginItem {
+    var isOn: Bool { get }
+    func turnOn() throws
+    func turnOff() throws
+}
+
+@MainActor
+public final class Sharing {
+    public enum LinkProblem: Error, Equatable {
+        case linkDoesNotWork
+        case unreachable
+        case couldNotSave
+    }
+
+    public struct Keys {
+        public static let state = "sharing.state"
+        public static let turnedOnLoginItem = "sharing.turnedOnLoginItem"
+        public static let lastCheckIn = "sharing.lastCheckIn"
+    }
+
+    static let checkInInterval: TimeInterval = 24 * 60 * 60
+    static let unnamed = "the person who sent you this link"
+
+    public private(set) var state: SharingState {
+        didSet {
+            guard state != oldValue else { return }
+            defaults.set(try? JSONEncoder().encode(state), forKey: Keys.state)
+            stateChanged?()
+        }
+    }
+
+    public var stateChanged: (() -> Void)?
+    public var accepted: ((UUID) -> Void)?
+    public var rejected: ((UUID, Int) -> Void)?
+    public private(set) var outbox: ReportOutbox!
+
+    private let client: SharingClient
+    private let appVersion: String
+    private let defaults: UserDefaults
+    private let tokens: any TokenStore
+    private let loginItem: any LoginItem
+    private let now: @Sendable () -> Date
+
+    public init(
+        client: SharingClient,
+        directory: URL,
+        appVersion: String,
+        defaults: UserDefaults,
+        tokens: any TokenStore,
+        loginItem: any LoginItem,
+        retryDelays: [Duration] = ReportOutbox.defaultRetryDelays,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.client = client
+        self.appVersion = appVersion
+        self.defaults = defaults
+        self.tokens = tokens
+        self.loginItem = loginItem
+        self.now = now
+        state = defaults.data(forKey: Keys.state).flatMap { try? JSONDecoder().decode(SharingState.self, from: $0) } ?? .notLinked
+        outbox = ReportOutbox(
+            directory: directory,
+            client: client,
+            appVersion: appVersion,
+            retryDelays: retryDelays,
+            now: now,
+            token: { tokens.read() },
+            notify: { [weak self] event in await self?.handle(event) }
+        )
+    }
+
+    public func start() async {
+        guard state.isOn else {
+            if state != .notLinked { await outbox.close() }
+            return
+        }
+        await outbox.open()
+        await outbox.recover()
+        await sendWhatIsDue()
+    }
+
+    public func sendWhatIsDue() async {
+        guard state.isOn else { return }
+        await outbox.flush()
+        await checkInIfDue()
+    }
+
+    public func link(_ link: JoinLink, openAtLogin: Bool) async throws {
+        let previous = state == .notLinked ? nil : tokens.read()
+        let linked: SharingClient.Linked
+        do {
+            linked = try await client.link(code: link.code)
+        } catch SharingClient.Failure.notFound {
+            throw LinkProblem.linkDoesNotWork
+        } catch {
+            throw LinkProblem.unreachable
+        }
+        do {
+            try tokens.write(linked.token)
+        } catch {
+            try? await client.deleteDevice(token: linked.token)
+            throw LinkProblem.couldNotSave
+        }
+        await outbox.close()
+        await outbox.open()
+        setOpenAtLogin(openAtLogin)
+        defaults.removeObject(forKey: Keys.lastCheckIn)
+        let name = String(linked.sharingWith.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+        state = state.after(.linked(sharingWith: name.isEmpty ? Self.unnamed : name))
+        if let previous { try? await client.deleteDevice(token: previous) }
+        await checkInIfDue()
+    }
+
+    public func setSharing(_ on: Bool) async {
+        state = state.after(on ? .switchedOn : .switchedOff)
+        if state.isOn {
+            await outbox.open()
+            await checkInIfDue()
+        } else {
+            await outbox.close()
+        }
+    }
+
+    public func remove() async {
+        let token = tokens.read()
+        state = state.after(.removed)
+        await outbox.close()
+        tokens.delete()
+        setOpenAtLogin(false)
+        defaults.removeObject(forKey: Keys.lastCheckIn)
+        if let token { try? await client.deleteDevice(token: token) }
+    }
+
+    public func checkInIfDue() async {
+        guard state.isOn, let token = tokens.read() else { return }
+        if let last = defaults.object(forKey: Keys.lastCheckIn) as? Date, now().timeIntervalSince(last) < Self.checkInInterval { return }
+        do {
+            try await client.checkIn(appVersion: appVersion, token: token)
+            if state.isOn { defaults.set(now(), forKey: Keys.lastCheckIn) }
+        } catch SharingClient.Failure.unauthorized {
+            guard tokens.read() == token else { return }
+            await outbox.close()
+            refused()
+        } catch {}
+    }
+
+    private func setOpenAtLogin(_ wanted: Bool) {
+        if wanted, !loginItem.isOn {
+            if (try? loginItem.turnOn()) != nil { defaults.set(true, forKey: Keys.turnedOnLoginItem) }
+        } else if !wanted, defaults.bool(forKey: Keys.turnedOnLoginItem) {
+            if (try? loginItem.turnOff()) != nil { defaults.removeObject(forKey: Keys.turnedOnLoginItem) }
+        }
+    }
+
+    private func handle(_ event: ReportOutbox.Event) {
+        switch event {
+        case .accepted(let id): accepted?(id)
+        case .rejected(let id, let status): rejected?(id, status)
+        case .refused: refused()
+        }
+    }
+
+    private func refused() {
+        guard state.isOn else { return }
+        tokens.delete()
+        state = state.after(.refusedByServer)
+    }
+}
