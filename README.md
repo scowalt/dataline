@@ -27,7 +27,7 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 
 The Mac code can record a call and say which part of the connection failed. Nothing in the app starts it on its own yet.
 
-Once a second it pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8. The failed part is the nearest one that is bad along with everything farther than it. A part that never answered while the connection worked doesn't count. The rule and its tests are in `Core/Sources/DatalineCore/Attribution.swift` and `CallWatch.swift`. Records are JSON files in `Calls` under the app's Application Support folder.
+Once a second it pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8. The failed part is the nearest one that is bad along with everything farther than it. A part that never answered while the connection worked doesn't count. If the Wi‑Fi connection drops after things already stopped answering, what failed before the drop still decides. If the drop comes first, a weak signal means Wi‑Fi and a strong one means Wi‑Fi or router, since a router that loses power takes the Wi‑Fi with it. The rule and its tests are in `Core/Sources/DatalineCore/Attribution.swift` and `CallWatch.swift`. Records are JSON files in `Calls` under the app's Application Support folder.
 
 Debug builds can record without a call, and can fake a failure of one part and everything past it:
 
