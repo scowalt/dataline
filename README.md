@@ -88,7 +88,7 @@ A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (nul
 The report page and the overview take the meaning of each culprit and reason from `worker/src/Dataline.Worker.Core/Meaning.fs`:
 
 - A `router` drop is read by its `link`. On `wired` with `linkLost` true or unknown it is "Cable or router", and the first step is the cable. On `wifi` it is the router, whose network vanished, and the first step is its power. On `other` it names the router without naming a cable or Wi‑Fi.
-- `wifiOrRouter` means dataline couldn't tell the two apart, and the first step is a call on a cable.
+- `wifiOrRouter` means dataline couldn't tell the two apart. The steps are to restart the router, then move closer, then try a call on a cable.
 - `modemOrLine`, `isp` and `undetermined` with `ispEdgeUnknown` count as trouble past the router. The overview suggests contacting the ISP from the third such drop.
 - The other `undetermined` reasons say what couldn't be told, and `vpn` asks for the next call without the VPN.
 

@@ -84,12 +84,9 @@ let private detail (fix: Fix) (found: Drop list) =
     | MoveCloser ->
         if many = 1 then $"Only if the Wi‑Fi drop on {day} happens again."
         else $"{many} drops were on the Wi‑Fi."
-    | TryACable ->
-        let seen =
-            if many = 1 then $"For the drop on {day}."
-            else $"{many} drops were the Wi‑Fi or the router."
-
-        $"{seen} A cable tells the Wi‑Fi and the router apart."
+    | TellApart ->
+        if many = 1 then $"For the Wi‑Fi or router drop on {day}."
+        else $"{many} drops were the Wi‑Fi or the router."
     | CheckCable ->
         if many = 1 then $"For the drop on {day}."
         else $"{many} drops were the cable or the router."
@@ -143,9 +140,11 @@ let steps (drops: Drop list) : Step list =
             |> List.groupBy (fun drop -> drop.Meaning.Fix)
             |> List.filter (fun (fix, _) -> fix <> AskIsp && fix <> KeepTimes)
             |> List.sortByDescending (fun (_, found) -> found.Length)
-            |> List.map (fun (fix, found) ->
-                { Title = (stepsFor None fix).Head.Title
-                  Detail = detail fix found })
+            |> List.map (fun (fix, found) -> (stepsFor None fix).Head.Title, detail fix found)
+            |> List.groupBy fst
+            |> List.map (fun (title, same) ->
+                { Title = title
+                  Detail = same |> List.map snd |> String.concat " " })
 
         let wait =
             if beyond > 0 && beyond < ispContactThreshold then

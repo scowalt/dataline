@@ -18,7 +18,7 @@ type Side =
 
 type Fix =
     | MoveCloser
-    | TryACable
+    | TellApart
     | CheckCable
     | RestartRouter
     | CheckRouterPower
@@ -52,7 +52,7 @@ let linkOf (callLink: Connection) (incident: Incident) = defaultArg incident.Lin
 let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
     match incident.Culprit with
     | WifiAtFault -> known OnWifi AtHome MoveCloser
-    | WifiOrRouterAtFault -> known OnWifiOrRouter AtHome TryACable
+    | WifiOrRouterAtFault -> known OnWifiOrRouter AtHome TellApart
     | RouterAtFault ->
         match linkOf callLink incident with
         | Wired when incident.LinkLost <> Some false -> known OnCableOrRouter AtHome CheckCable
@@ -113,15 +113,20 @@ let private askIsp = step askIspTitle "Give them the times below and ask them to
 let private restartRouter =
     step "Restart the router once" "Unplug it for 30 seconds, then give it a few minutes."
 
+let private moveCloser = step "Move closer to the router for calls" "Fewer walls in between helps too."
+
 let stepsFor (at: string option) (fix: Fix) : Step list =
     match fix with
     | MoveCloser ->
-        [ step "Move closer to the router for calls" "Fewer walls in between helps too."
+        [ moveCloser
           step "Use the 5 GHz network if the router has one" "Fewer neighbors' networks get in its way."
           step "If it keeps happening, use a cable for calls" "A cable to the router takes Wi‑Fi out of the picture." ]
-    | TryACable ->
-        [ step "Try a call with a cable to the router" "If that call is fine, it was the Wi‑Fi. If not, it's the router."
-          restartRouter ]
+    | TellApart ->
+        [ restartRouter
+          moveCloser
+          step
+              "If it keeps happening, try a call with a cable to the router"
+              "If that call is fine, it was the Wi‑Fi. If not, it's the router. Many MacBooks need an adapter for a cable." ]
     | CheckCable ->
         [ step
               "Check the cable between the Mac and the router"

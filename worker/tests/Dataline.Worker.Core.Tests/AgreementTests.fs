@@ -140,7 +140,10 @@ let private aboveMeasurements (html: string) = html.Substring(0, html.IndexOf "<
 
 let private restarts = "Check the router&#39;s power and whether it restarted"
 let private cableFirst = "Check the cable between the Mac and the router"
-let private cableTest = "Try a call with a cable to the router"
+let private tellApart =
+    [ "Restart the router once"
+      "Move closer to the router for calls"
+      "If it keeps happening, try a call with a cable to the router" ]
 
 [<Fact>]
 let ``router and wifiOrRouter follow the drop's link on every link`` () =
@@ -168,7 +171,7 @@ let ``router and wifiOrRouter follow the drop's link on every link`` () =
 
                         let blame, step =
                             match culprit, link with
-                            | WifiOrRouterAtFault, _ -> "Wi‑Fi or router", cableTest
+                            | WifiOrRouterAtFault, _ -> "Wi‑Fi or router", tellApart.Head
                             | _, Wired when lost <> Some false -> "Cable or router", cableFirst
                             | _, Wifi -> "Router", restarts + " at 2:14 PM"
                             | _ -> "Router", "Restart the router once"
@@ -188,8 +191,20 @@ let ``router and wifiOrRouter follow the drop's link on every link`` () =
                                     Assert.False(said.Contains "Wi‑Fi network", context)
                                     Assert.False(said.Contains "by Wi‑Fi", context)
                         else
+                            Assert.Equal<string list>(tellApart, stepTitles html)
+                            Assert.Equal<string list>([ tellApart.Head ], stepTitles (overviewPage [ report ]) |> List.filter (waits >> not))
+                            Assert.Contains("Many MacBooks need an adapter", html)
                             Assert.False((decoded pages.Head).Contains "router restarts", context)
                             Assert.False((stepTitles html |> List.exists (fun title -> title.Contains "restarted")), context)
+
+[<Fact>]
+let ``a router drop on a cable and a Wi-Fi or router drop share one restart step on the overview`` () =
+    let wired = { call [ { incident RouterAtFault with LinkLost = Some false } ] with Connection = Wired }
+    let either = call [ incident WifiOrRouterAtFault ]
+    let overview = overviewPage [ wired; either ]
+    Assert.Equal<string list>([ "Restart the router once" ], stepTitles overview)
+    Assert.Contains("Only if the router drop on Dec 29 happens again.", decoded overview)
+    Assert.Contains("For the Wi‑Fi or router drop on Dec 29.", decoded overview)
 
 [<Theory>]
 [<InlineData("yes")>]
@@ -311,6 +326,8 @@ let ``a call whose drops have different links agrees with each drop alone and wi
             let fromReport = stepTitles html
             let fromOverview = stepTitles (overviewPage [ both ])
             let context = $"{first.Culprit} {first.Link} {first.LinkLost} then {second.Culprit} {second.Link} {second.LinkLost}"
+
+            Assert.Equal<string list>(List.distinct fromOverview, fromOverview)
 
             for title in fromOverview do
                 if contactsIsp title || waits title then
