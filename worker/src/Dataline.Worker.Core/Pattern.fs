@@ -111,6 +111,14 @@ let private detail (fix: Fix) (found: Drop list) =
     | AskIsp
     | KeepTimes -> "Open the reports for what was known during each drop."
 
+let private sharedRestartDetail (found: Drop list) =
+    let router = blamed found OnRouter
+    let either = blamed found OnWifiOrRouter
+    let were (n: int) = if n = 1 then "was" else "were"
+    let advice = if router > 1 then ", so replace the router if it keeps dropping" else ""
+
+    $"""{count router "drop"} {were router} the router and {either} {were either} the Wi‑Fi or the router{advice}."""
+
 let private contactStep (drops: Drop list) =
     let line = blamed drops OnModemOrLine
     let isp = blamed drops OnIsp
@@ -140,11 +148,13 @@ let steps (drops: Drop list) : Step list =
             |> List.groupBy (fun drop -> drop.Meaning.Fix)
             |> List.filter (fun (fix, _) -> fix <> AskIsp && fix <> KeepTimes)
             |> List.sortByDescending (fun (_, found) -> found.Length)
-            |> List.map (fun (fix, found) -> (stepsFor None fix).Head.Title, detail fix found)
-            |> List.groupBy fst
+            |> List.groupBy (fun (fix, _) -> (stepsFor None fix).Head.Title)
             |> List.map (fun (title, same) ->
                 { Title = title
-                  Detail = same |> List.map snd |> String.concat " " })
+                  Detail =
+                    match same with
+                    | [ fix, found ] -> detail fix found
+                    | _ -> sharedRestartDetail (List.collect snd same) })
 
         let wait =
             if beyond > 0 && beyond < ispContactThreshold then

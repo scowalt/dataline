@@ -110,8 +110,11 @@ let askIspTitle = "If it keeps dropping, contact the ISP"
 
 let private askIsp = step askIspTitle "Give them the times below and ask them to check the line."
 
-let private restartRouter =
+let restartRouter =
     step "Restart the router once" "Unplug it for 30 seconds, then give it a few minutes."
+
+let restartIfStillDropping =
+    step "If it still drops, restart the router" restartRouter.Detail
 
 let private moveCloser = step "Move closer to the router for calls" "Fewer walls in between helps too."
 
@@ -132,7 +135,7 @@ let stepsFor (at: string option) (fix: Fix) : Step list =
               "Check the cable between the Mac and the router"
               "Push it in until it clicks at both ends, and see that the router has power."
           step "Try another cable" "Or another port on the router."
-          step "If it still drops, restart the router" "Unplug it for 30 seconds, then give it a few minutes." ]
+          restartIfStillDropping ]
     | RestartRouter ->
         [ restartRouter
           step "Give the router some air" "Nothing stacked on it. A hot router can stop answering."

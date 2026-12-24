@@ -260,7 +260,7 @@ describe("pages", () => {
 
   test.each([
     [{ kind: "wifi" }, "cut out once", "between the Mac and the router"],
-    [{ kind: "wifiOrRouter" }, "Wi‑Fi or router cut out once", "lost its Wi‑Fi connection too briefly"],
+    [{ kind: "wifiOrRouter" }, "Wi‑Fi or router cut out once", "lost its Wi‑Fi connection, and dataline couldn&#39;t tell"],
     [{ kind: "router" }, "router cut out once", "The Wi‑Fi network disappeared while the signal was good"],
     [{ kind: "modemOrLine", homeBoxAnswered: true }, "modem or the ISP&#39;s line cut out once", "points to the line more than the modem"],
     [{ kind: "modemOrLine", homeBoxAnswered: false }, "modem or the ISP&#39;s line cut out once", "weak evidence"],

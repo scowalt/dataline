@@ -188,7 +188,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
     | OnWifiOrRouter ->
         match linkLostInAll incidents with
         | Some true ->
-            "The Mac lost its Wi‑Fi connection too briefly for dataline to tell whether the Wi‑Fi or the router was at fault."
+            "The Mac lost its Wi‑Fi connection, and dataline couldn't tell whether the Wi‑Fi or the router was at fault."
         | Some false ->
             "The Mac stayed connected to Wi‑Fi, but the trouble started between it and the router, and dataline couldn't tell which of the two it was."
         | None -> "The Wi‑Fi or the router failed, and dataline couldn't tell which of the two it was."
@@ -413,4 +413,10 @@ let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incide
         |> List.distinctBy (fun step -> step.Title)
         |> List.partition (fun step -> step.Title = askIspTitle)
 
-    atHand @ contact
+    let once =
+        if List.contains restartRouter atHand then
+            atHand |> List.filter (fun step -> step <> restartIfStillDropping)
+        else
+            atHand
+
+    once @ contact

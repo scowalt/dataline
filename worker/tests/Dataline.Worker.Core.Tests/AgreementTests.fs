@@ -203,8 +203,53 @@ let ``a router drop on a cable and a Wi-Fi or router drop share one restart step
     let either = call [ incident WifiOrRouterAtFault ]
     let overview = overviewPage [ wired; either ]
     Assert.Equal<string list>([ "Restart the router once" ], stepTitles overview)
-    Assert.Contains("Only if the router drop on Dec 29 happens again.", decoded overview)
-    Assert.Contains("For the Wi‑Fi or router drop on Dec 29.", decoded overview)
+    Assert.Contains("<span>1 drop was the router and 1 was the Wi‑Fi or the router.</span>", decoded overview)
+
+    let repeated = decoded (overviewPage [ wired; wired; either; either ])
+
+    Assert.Contains(
+        "<span>2 drops were the router and 2 were the Wi‑Fi or the router, so replace the router if it keeps dropping.</span>",
+        repeated
+    )
+
+[<Fact>]
+let ``a five-minute Wi-Fi or router loss isn't called brief, whatever the signal did`` () =
+    for signal in [ -52.0; -81.0 ] do
+        let drop =
+            { incident WifiOrRouterAtFault with
+                LinkLost = Some true
+                EndedAt = Some(at "2026-12-29T19:19:08Z")
+                During = Some { WifiSignalDBm = Some signal; Legs = [] } }
+
+        let html = decoded (reportPage (call [ drop ]))
+        Assert.Contains("<span>5 min 0 s</span>", html)
+
+        Assert.Equal<string>(
+            "The Mac lost its Wi‑Fi connection, and dataline couldn't tell whether the Wi‑Fi or the router was at fault.",
+            (paragraphs html |> List.find (fun line -> line.StartsWith "The Mac"))
+        )
+
+[<Fact>]
+let ``a lost cable and another router drop list restarting the router once`` () =
+    let cableDrop =
+        { incident RouterAtFault with
+            Link = Some Wired
+            LinkLost = Some true }
+
+    let others =
+        [ incident WifiOrRouterAtFault
+          { incident RouterAtFault with
+              Link = Some Wired
+              LinkLost = Some false } ]
+
+    for other in others do
+        for drops in [ [ cableDrop; other ]; [ other; cableDrop ] ] do
+            let titles = stepTitles (reportPage (call drops))
+            let restarts = titles |> List.filter (fun title -> title.Contains "estart the router")
+            Assert.Equal<string list>([ "Restart the router once" ], restarts)
+            Assert.Contains("Check the cable between the Mac and the router", titles)
+
+    Assert.Contains("If it still drops, restart the router", stepTitles (reportPage (call [ cableDrop ])))
 
 [<Theory>]
 [<InlineData("yes")>]
