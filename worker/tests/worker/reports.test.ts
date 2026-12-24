@@ -120,7 +120,7 @@ describe("times", () => {
     expect(html).not.toContain(`/calls/${unreadable}`);
     expect((await app.get("/links")).status).toBe(200);
     const [event] = await app.sink.waitFor("/i/v0/e/", 1);
-    expect(event!.body).toContain("can't be read, the first at startedAt");
+    expect(event!.body).toContain("can't be read: 1 of them, the first at startedAt");
     expect(event!.body).not.toContain("Example ISP");
 
     await app.worker.sql(`DELETE FROM calls WHERE id = '${unreadable}'`);
