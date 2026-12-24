@@ -207,7 +207,7 @@ struct ConsentView: View {
     private static let sent = [
         "When a Zoom call started and ended, and when your connection dropped or got slow",
         "Your Wi‑Fi signal strength, and how your router, modem and internet provider answered, with their network addresses",
-        "Whether your Mac used Wi‑Fi or a network cable, and whether a VPN was on",
+        "Whether your Mac used Wi‑Fi, a network cable or a phone's hotspot, and whether a VPN was on",
         "Your internet provider's name, your time zone and dataline's version",
         "Once a day, that dataline is running",
     ]
