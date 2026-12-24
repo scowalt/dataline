@@ -195,6 +195,18 @@ private func endedAt(_ request: LocalServer.Request) throws -> String? {
         #expect(files(in: rig.directory).isEmpty)
     }
 
+    @Test func aLockedKeychainHoldsTheReportAndRetries() async throws {
+        let rig = Rig(server: LocalServer())
+        rig.tokens.lockKeychain(true)
+        let outbox = await rig.outbox(retryDelays: [.milliseconds(20)])
+        let recording = try await rig.record(callRecord(), in: outbox)
+        await outbox.flush()
+        #expect(rig.server.requests.isEmpty)
+        #expect(files(in: rig.directory).count == 1)
+        rig.tokens.lockKeychain(false)
+        #expect(await waitUntil { await rig.events.all == [.accepted(recording.id)] })
+    }
+
     @Test func aReportOlderThanTwoWeeksIsDropped() async throws {
         let rig = Rig(server: LocalServer())
         let outbox = await rig.outbox()

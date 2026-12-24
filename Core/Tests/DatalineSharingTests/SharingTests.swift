@@ -81,7 +81,7 @@ private final class Rig {
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: true)
         #expect(sharing.state == .on(sharingWith: "Sam"))
-        #expect(rig.tokens.read() == "new-token")
+        #expect(rig.tokens.read() == .token("new-token"))
         #expect(rig.loginItem.isOn)
         #expect(rig.paths == ["POST /v1/link", "POST /v1/checkin"])
         #expect(String(decoding: rig.server.requests[0].body, as: UTF8.self) == #"{"code":"Ab3-_Ab3-_Ab3-_Ab3-_22"}"#)
@@ -95,7 +95,7 @@ private final class Rig {
         let sharing = rig.sharing()
         await #expect(throws: Sharing.LinkProblem.linkDoesNotWork) { try await sharing.link(code, openAtLogin: true) }
         #expect(sharing.state == .notLinked)
-        #expect(rig.tokens.read() == nil)
+        #expect(rig.tokens.read() == .missing)
         #expect(!rig.loginItem.isOn)
     }
 
@@ -166,7 +166,7 @@ private final class Rig {
         try await rig.record(in: sharing)
         await sharing.sendWhatIsDue()
         #expect(sharing.state == .refused(sharingWith: "Sam"))
-        #expect(rig.tokens.read() == nil)
+        #expect(rig.tokens.read() == .missing)
         let before = rig.paths.count
         rig.clock.now += 48 * 3600
         await sharing.sendWhatIsDue()
@@ -184,13 +184,68 @@ private final class Rig {
         #expect(sharing.state == .refused(sharingWith: "Sam"))
     }
 
+    @Test func aMissingTokenShowsAsALinkThatStoppedWorking() async throws {
+        let rig = Rig()
+        let linked = rig.sharing()
+        try await linked.link(code, openAtLogin: false)
+        rig.tokens.delete()
+        let before = rig.paths.count
+        let relaunched = rig.sharing()
+        await relaunched.start()
+        #expect(relaunched.state == .refused(sharingWith: "Sam"))
+        #expect(await relaunched.outbox.begin() == nil)
+        #expect(rig.paths.count == before)
+    }
+
+    @Test(arguments: ["send", "checkIn", "switchOn", "upload"])
+    func aTokenThatDisappearsWhileRunningEndsSharing(path: String) async throws {
+        let rig = Rig()
+        let sharing = rig.sharing()
+        try await sharing.link(code, openAtLogin: false)
+        let before = rig.paths.count
+        if path == "switchOn" { await sharing.setSharing(false) }
+        rig.tokens.delete()
+        rig.clock.now += 48 * 3600
+        switch path {
+        case "send": await sharing.sendWhatIsDue()
+        case "checkIn": await sharing.checkInIfDue()
+        case "switchOn": await sharing.setSharing(true)
+        default:
+            try await rig.record(in: sharing)
+            await sharing.outbox.flush()
+        }
+        #expect(sharing.state == .refused(sharingWith: "Sam"))
+        #expect(files(in: rig.directory).isEmpty)
+        #expect(rig.paths.count == before)
+    }
+
+    @Test func aLockedKeychainIsTriedAgain() async throws {
+        let rig = Rig()
+        let sharing = rig.sharing()
+        try await sharing.link(code, openAtLogin: false)
+        rig.tokens.lockKeychain(true)
+        let before = rig.paths.count
+        let relaunched = rig.sharing()
+        await relaunched.start()
+        try await rig.record(in: relaunched)
+        rig.clock.now += 48 * 3600
+        await relaunched.sendWhatIsDue()
+        #expect(relaunched.state == .on(sharingWith: "Sam"))
+        #expect(rig.paths.count == before)
+        #expect(files(in: rig.directory).count == 1)
+        rig.tokens.lockKeychain(false)
+        await relaunched.sendWhatIsDue()
+        #expect(rig.paths.suffix(2) == ["PUT /v1/calls", "POST /v1/checkin"])
+        #expect(files(in: rig.directory).isEmpty)
+    }
+
     @Test func removingTheLinkEndsTheDeviceAndTurnsOffOnlyTheLoginItemItTurnedOn() async throws {
         let rig = Rig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: true)
         await sharing.remove()
         #expect(sharing.state == .notLinked)
-        #expect(rig.tokens.read() == nil)
+        #expect(rig.tokens.read() == .missing)
         #expect(!rig.loginItem.isOn)
         #expect(rig.server.requests.last?.method == "DELETE")
         #expect(rig.server.requests.last?.authorization == "Bearer new-token")
@@ -214,6 +269,6 @@ private final class Rig {
         await sharing.sendWhatIsDue()
         #expect(!rig.paths.contains("PUT /v1/calls"))
         #expect(rig.server.requests.contains { $0.method == "DELETE" && $0.authorization == "Bearer old-token" })
-        #expect(rig.tokens.read() == "new-token")
+        #expect(rig.tokens.read() == .token("new-token"))
     }
 }

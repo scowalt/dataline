@@ -21,7 +21,7 @@ public actor ReportOutbox {
     private let appVersion: String
     private let retryDelays: [Duration]
     private let now: @Sendable () -> Date
-    private let token: @Sendable () -> String?
+    private let token: @Sendable () -> TokenReading
     private let notify: @Sendable (Event) async -> Void
 
     private var isOpen = false
@@ -39,7 +39,7 @@ public actor ReportOutbox {
         appVersion: String,
         retryDelays: [Duration] = ReportOutbox.defaultRetryDelays,
         now: @escaping @Sendable () -> Date = { Date() },
-        token: @escaping @Sendable () -> String?,
+        token: @escaping @Sendable () -> TokenReading,
         notify: @escaping @Sendable (Event) async -> Void
     ) {
         self.directory = directory
@@ -120,7 +120,18 @@ public actor ReportOutbox {
                 remove(id)
                 continue
             }
-            guard let token = token(), let body = try? CallReport.body(for: record, appVersion: appVersion) else { return }
+            let token: String
+            switch self.token() {
+            case .token(let found): token = found
+            case .missing:
+                close()
+                await notify(.refused)
+                return
+            case .unreadable:
+                scheduleRetry()
+                return
+            }
+            guard let body = try? CallReport.body(for: record, appVersion: appVersion) else { return }
             let client = client
             let send = Task { try await client.put(body, id: id, token: token) }
             sending = send

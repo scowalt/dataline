@@ -1,8 +1,14 @@
 import DatalineCore
 import Foundation
 
+public enum TokenReading: Sendable, Equatable {
+    case token(String)
+    case missing
+    case unreadable
+}
+
 public protocol TokenStore: Sendable {
-    func read() -> String?
+    func read() -> TokenReading
     func write(_ token: String) throws
     func delete()
 }
@@ -95,17 +101,19 @@ public final class Sharing {
             return
         }
         await outbox.open()
+        if tokens.read() == .missing { return await loseLink() }
         await outbox.recover()
     }
 
     public func sendWhatIsDue() async {
         guard state.isOn else { return }
+        if tokens.read() == .missing { return await loseLink() }
         await outbox.flush()
         await checkInIfDue()
     }
 
     public func link(_ link: JoinLink, openAtLogin: Bool) async throws {
-        let previous = state == .notLinked ? nil : tokens.read()
+        let previous = state == .notLinked ? nil : readableToken
         let linked: SharingClient.Linked
         do {
             linked = try await client.link(code: link.code)
@@ -135,14 +143,14 @@ public final class Sharing {
         if next.isOn { await outbox.open() }
         state = next
         if state.isOn {
-            await checkInIfDue()
+            await sendWhatIsDue()
         } else {
             await outbox.close()
         }
     }
 
     public func remove() async {
-        let token = tokens.read()
+        let token = readableToken
         state = state.after(.removed)
         await outbox.close()
         tokens.delete()
@@ -152,16 +160,26 @@ public final class Sharing {
     }
 
     public func checkInIfDue() async {
-        guard state.isOn, let token = tokens.read() else { return }
+        guard state.isOn else { return }
+        if tokens.read() == .missing { return await loseLink() }
+        guard let token = readableToken else { return }
         if let last = defaults.object(forKey: Keys.lastCheckIn) as? Date, now().timeIntervalSince(last) < Self.checkInInterval { return }
         do {
             try await client.checkIn(appVersion: appVersion, token: token)
             if state.isOn { defaults.set(now(), forKey: Keys.lastCheckIn) }
         } catch SharingClient.Failure.unauthorized {
-            guard tokens.read() == token else { return }
-            await outbox.close()
-            refused()
+            guard readableToken == token else { return }
+            await loseLink()
         } catch {}
+    }
+
+    private var readableToken: String? {
+        if case .token(let token) = tokens.read() { token } else { nil }
+    }
+
+    private func loseLink() async {
+        await outbox.close()
+        refused()
     }
 
     private func setOpenAtLogin(_ wanted: Bool) {

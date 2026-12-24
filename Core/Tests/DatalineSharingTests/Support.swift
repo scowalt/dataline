@@ -5,12 +5,14 @@ import Foundation
 final class MemoryTokens: TokenStore, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
+    private var isLocked = false
 
     init(_ token: String? = nil) {
         self.token = token
     }
 
-    func read() -> String? { lock.withLock { token } }
+    func lockKeychain(_ locked: Bool) { lock.withLock { isLocked = locked } }
+    func read() -> TokenReading { lock.withLock { isLocked ? .unreadable : token.map(TokenReading.token) ?? .missing } }
     func write(_ token: String) throws { lock.withLock { self.token = token } }
     func delete() { lock.withLock { token = nil } }
 }

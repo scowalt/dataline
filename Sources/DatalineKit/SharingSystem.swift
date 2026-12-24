@@ -19,12 +19,19 @@ public struct KeychainTokens: TokenStore {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "sharing-token"]
     }
 
-    public func read() -> String? {
+    public func read() -> TokenReading {
         var query = item
         query[kSecReturnData] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        switch SecItemCopyMatching(query as CFDictionary, &result) {
+        case errSecSuccess:
+            guard let data = result as? Data, let token = String(data: data, encoding: .utf8), !token.isEmpty else { return .missing }
+            return .token(token)
+        case errSecItemNotFound:
+            return .missing
+        default:
+            return .unreadable
+        }
     }
 
     public func write(_ token: String) throws {
