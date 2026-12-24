@@ -152,7 +152,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
         var series: [[Int?]]
         var traces: [PathTrace]
 
-        init(_ incident: Incident, limits: Limits, hidden: String?) {
+        init(_ incident: Incident, limits: Limits, addresses: SentAddresses) {
             startedAt = incident.start
             endedAt = incident.end
             kind = incident.kind
@@ -174,7 +174,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
             }
             traces = CallReport.spread(incident.traces, to: limits.traces).map { trace in
                 PathTrace(at: trace.time, hops: trace.hops.map { hop in
-                    Hop(ttl: hop.ttl, address: hop.address == hidden ? nil : hop.address, ms: hop.milliseconds.map { Int($0.rounded()) })
+                    Hop(ttl: hop.ttl, address: addresses.sent(hop.address), ms: hop.milliseconds.map { Int($0.rounded()) })
                 })
             }
         }
@@ -209,7 +209,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
     var incidents: [Drop]
 
     init(record: CallRecord, appVersion: String, limits: Limits, incidents: [Incident]) {
-        let hidden = record.publicAddress
+        let addresses = SentAddresses(publicAddress: record.publicAddress)
         let path = record.incidents.first?.path ?? record.path
         self.appVersion = String(appVersion.prefix(64))
         startedAt = record.start
@@ -220,9 +220,9 @@ public struct CallReport: Encodable, Sendable, Equatable {
         provider = record.provider.map { ProviderName(name: String($0.label.prefix(200)), asn: $0.asn) }
         legs = Leg.allCases.map { leg in
             let address = leg == .internet ? nil : path.address(of: leg, target: 0)
-            return LegSetup(leg: leg, address: address == hidden ? nil : address, answeredWhenHealthy: path.answeredWhileHealthy.contains(leg))
+            return LegSetup(leg: leg, address: addresses.sent(address), answeredWhenHealthy: path.answeredWhileHealthy.contains(leg))
         }
-        self.incidents = incidents.map { Drop($0, limits: limits, hidden: hidden) }
+        self.incidents = incidents.map { Drop($0, limits: limits, addresses: addresses) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -289,6 +289,35 @@ public struct CallReport: Encodable, Sendable, Equatable {
         guard items.count > limit else { return items }
         guard limit > 1 else { return Array(items.prefix(max(limit, 0))) }
         return (0..<limit).map { items[$0 * (items.count - 1) / (limit - 1)] }
+    }
+}
+
+struct SentAddresses: Sendable {
+    private let publicAddress: String?
+
+    init(publicAddress: String?) {
+        self.publicAddress = publicAddress.flatMap { Self.octets($0) == nil ? nil : $0 }
+    }
+
+    func sent(_ address: String?) -> String? {
+        guard let address else { return nil }
+        if let publicAddress { return address == publicAddress ? nil : address }
+        return Self.isLocal(address) ? address : nil
+    }
+
+    private static func octets(_ address: String) -> [UInt8]? {
+        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { UInt8($0) }
+        return parts.count == 4 && octets.count == 4 ? octets : nil
+    }
+
+    private static func isLocal(_ address: String) -> Bool {
+        guard let octets = octets(address) else { return false }
+        return switch (octets[0], octets[1]) {
+        case (10, _), (127, _), (169, 254), (192, 168): true
+        case (172, 16...31), (100, 64...127): true
+        default: false
+        }
     }
 }
 

@@ -30,8 +30,9 @@ struct Wording: Sendable, CustomTestStringConvertible {
 }
 
 private let moveCloser = "Move closer to your router."
-private let pastOnWiFi = "Your router works, but the internet past it doesn't."
-private let slowPast = "Your router works, but the internet past it is too slow."
+private let pastOnWiFi = "Your router answers, but the internet past it doesn't."
+private let slowPast = "Your router answers, but the internet past it is too slow."
+private let pastRouter = "The trouble looks to be past your router."
 
 private let wordings = [
     Wording(
@@ -110,12 +111,12 @@ private let wordings = [
         chain: routerBroken,
         after: "Your Mac lost its wired connection, so check the cable first."
     ),
-    Wording(name: "modem answered", culprit: .modemOrLine(homeBoxAnswered: true), outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It wasn't your Wi‑Fi or router."),
-    Wording(name: "modem silent on a cable", culprit: .modemOrLine(homeBoxAnswered: false), link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It wasn't your router."),
-    Wording(name: "no modem page", culprit: .modemOrLine(homeBoxAnswered: nil), outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It wasn't your Wi‑Fi. It was past that, at the modem, the line or your internet provider."),
-    Wording(name: "no modem page on a cable", culprit: .modemOrLine(homeBoxAnswered: nil), link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It was past your Mac's connection to the router: at the modem, the line or your internet provider."),
-    Wording(name: "provider", culprit: .isp, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It wasn't your Wi‑Fi or router."),
-    Wording(name: "provider on a cable", culprit: .isp, link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: "It wasn't your router."),
+    Wording(name: "modem answered", culprit: .modemOrLine(homeBoxAnswered: true), outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
+    Wording(name: "modem silent on a cable", culprit: .modemOrLine(homeBoxAnswered: false), link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
+    Wording(name: "no modem page", culprit: .modemOrLine(homeBoxAnswered: nil), outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
+    Wording(name: "no modem page on a cable", culprit: .modemOrLine(homeBoxAnswered: nil), link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
+    Wording(name: "provider", culprit: .isp, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
+    Wording(name: "provider on a cable", culprit: .isp, link: .wired, outage: pastOnWiFi, degraded: slowPast, chain: pastRouterBroken, after: pastRouter),
     Wording(
         name: "not enough to say",
         culprit: .undetermined(.notEnoughEvidence),
@@ -204,7 +205,7 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         let call = record([(.outage, .isp, 100, 193), (.degraded, .modemOrLine(homeBoxAnswered: true), 300, 405)], end: 600)
         guard case .after(let summary, _) = CallScreen(call: call, report: .waiting) else { Issue.record("expected a summary"); return }
         #expect(summary.headline == "Your internet had trouble twice")
-        #expect(summary.cause == "It wasn't your Wi‑Fi or router.")
+        #expect(summary.cause == "The trouble looks to be past your router.")
         #expect(summary.rows.map(\.label) == ["No internet", "Too slow for video"])
         let mixed = record([(.outage, .isp, 100, 193), (.outage, .wifi, 300, 301), (.outage, .router, 400, nil)], end: 7600)
         guard case .after(let other, _) = CallScreen(call: mixed, report: .waiting) else { Issue.record("expected a summary"); return }

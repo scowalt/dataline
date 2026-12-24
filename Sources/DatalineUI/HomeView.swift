@@ -36,10 +36,18 @@ public struct HomeView: View {
             }
         #else
         Group {
-            if let calls, calls.consent != nil || calls.state != .notLinked {
-                CallsView(calls: calls, perform: perform) { content }
+            if let calls, let consent = calls.consent {
+                ConsentView(calls: calls, consent: consent)
             } else {
-                content
+                FittedToScreen {
+                    if let calls, calls.state != .notLinked {
+                        CallsView(calls: calls, perform: perform) { content }
+                    } else {
+                        content
+                    }
+                } footer: {
+                    EmptyView()
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)

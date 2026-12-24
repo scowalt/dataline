@@ -22,33 +22,31 @@ public final class CallSharing {
         var phase = Phase.asking
     }
 
-    private struct Finished {
-        var id: UUID
-        var record: CallRecord
-        var stopped: ReportStatus?
-    }
-
-    public private(set) var state = SharingState.notLinked
     public var consent: Consent?
 
-    private(set) var drop: SteadyDrop?
-    private var finished: Finished?
-    private var acceptedReports: Set<UUID> = []
-    private var rejectedReports: Set<UUID> = []
-
     private let sharing: Sharing
-    private let watcher: CallWatcher
-    private var isSample = false
+    private let session: CallSession
+    private var sample: CallSample?
 
     #if DEBUG
-    public var changes: () -> AsyncStream<CallChange> = { CallDetector.changes() }
-    public var fault: Fault? {
-        get { watcher.fault }
-        set { watcher.fault = newValue }
+    @ObservationIgnored public var changes: () -> AsyncStream<CallChange> {
+        get { detector.changes }
+        set { detector.changes = newValue }
     }
-    #else
-    private let changes: () -> AsyncStream<CallChange> = { CallDetector.changes() }
+    @ObservationIgnored public var fault: Fault? {
+        get { detector.fault }
+        set { detector.fault = newValue }
+    }
     #endif
+
+    private let detector: Detector
+
+    private final class Detector {
+        var changes: () -> AsyncStream<CallChange> = { CallDetector.changes() }
+        #if DEBUG
+        var fault: Fault?
+        #endif
+    }
 
     public init(arguments: [String]) {
         var server = Self.productionServer
@@ -69,35 +67,32 @@ public final class CallSharing {
             tokens: KeychainTokens(service: bundle.bundleIdentifier ?? "com.scowalt.dataline"),
             loginItem: OpenAtLogin()
         )
-        watcher = CallWatcher(outbox: sharing.outbox)
-        state = sharing.state
+        let detector = Detector()
+        self.detector = detector
+        session = CallSession(sharing: sharing, changes: { detector.changes() }, makeRecorder: { app in
+            let monitor = CallMonitor(app: app)
+            #if DEBUG
+            if let fault = detector.fault { await monitor.simulate(fault) }
+            #endif
+            return monitor
+        })
+        session.log = { message in
+            Logger(subsystem: "com.scowalt.dataline", category: "sharing").error("\(message, privacy: .public)")
+        }
         #if DEBUG
-        if let index = arguments.firstIndex(of: "-call"), arguments.indices.contains(index + 1), let sample = CallSample(rawValue: arguments[index + 1]) {
-            show(sample)
+        if let index = arguments.firstIndex(of: "-call"), arguments.indices.contains(index + 1) {
+            sample = CallSample(rawValue: arguments[index + 1])
+            if sample == .consent || sample == .consentRefused {
+                consent = URL(string: "dataline://link?code=sample-sample-sample").flatMap(JoinLink.init).map { Consent(link: $0) }
+                if sample == .consentRefused { consent?.phase = .failed(.linkDoesNotWork) }
+            }
         }
         #endif
     }
 
     public func start() {
-        guard !isSample else { return }
-        sharing.stateChanged = { [weak self] in self?.follow() }
-        sharing.accepted = { [weak self] id in self?.acceptedReports.insert(id) }
-        sharing.rejected = { [weak self] id, status in
-            Self.log("The server refused report \(id) with \(status)")
-            self?.rejectedReports.insert(id)
-        }
-        watcher.updated = { [weak self] record in
-            self?.follow(record)
-        }
-        watcher.ended = { [weak self] id, record in
-            self?.drop = nil
-            self?.finished = record.incidents.isEmpty ? nil : Finished(id: id, record: record)
-        }
-        Task {
-            await sharing.start()
-            follow()
-            await sharing.sendWhatIsDue()
-        }
+        guard sample == nil else { return }
+        Task { await session.start() }
         Task {
             for await _ in PathChanges.stream() {
                 await sharing.sendWhatIsDue()
@@ -111,16 +106,19 @@ public final class CallSharing {
         }
     }
 
+    public var state: SharingState {
+        sample?.state ?? session.state
+    }
+
+    var drop: SteadyDrop? {
+        guard let sample else { return session.drop }
+        guard let record = sample.live, case .during(let drop) = CallScreen(call: record, report: .waiting) else { return nil }
+        return SteadyDrop(drop)
+    }
+
     var summary: CallScreen? {
-        guard let finished else { return nil }
-        let status: ReportStatus = if acceptedReports.contains(finished.id) {
-            .sent
-        } else if rejectedReports.contains(finished.id) {
-            .rejected
-        } else {
-            finished.stopped ?? .waiting
-        }
-        return CallScreen(call: finished.record, report: status)
+        guard let sample else { return session.summary }
+        return sample.finished.flatMap { CallScreen(call: $0, report: sample == .sent ? .sent : .waiting) }
     }
 
     public var isInDrop: Bool { drop != nil }
@@ -148,65 +146,18 @@ public final class CallSharing {
     }
 
     func setSharing(_ on: Bool) {
-        guard !isSample else { return }
+        guard sample == nil else { return }
         Task { await sharing.setSharing(on) }
     }
 
     func removeLink() {
-        guard !isSample else { return }
-        drop = nil
-        finished = nil
+        guard sample == nil else { return }
+        session.forgetCalls()
         Task { await sharing.remove() }
     }
 
     func dismissSummary() {
-        finished = nil
+        session.dismissSummary()
     }
-
-    private func follow() {
-        state = sharing.state
-        if state.isOn {
-            watcher.start(changes())
-        } else {
-            watcher.stop()
-            drop = nil
-            finished?.stopped = if case .refused = state { .linkRefused } else { .sharingOff }
-        }
-    }
-
-    private func follow(_ record: CallRecord) {
-        finished = nil
-        guard case .during(let now) = CallScreen(call: record, report: .waiting) else {
-            drop = nil
-            return
-        }
-        if drop == nil {
-            drop = SteadyDrop(now)
-        } else {
-            drop?.take(now, at: Date())
-        }
-    }
-
-    private static func log(_ message: String) {
-        Logger(subsystem: "com.scowalt.dataline", category: "sharing").error("\(message, privacy: .public)")
-    }
-
-    #if DEBUG
-    private func show(_ sample: CallSample) {
-        isSample = true
-        state = sample.state
-        if let record = sample.live { follow(record) }
-        if let record = sample.finished {
-            let id = UUID()
-            finished = Finished(id: id, record: record)
-            if sample == .sent { acceptedReports.insert(id) }
-        }
-        guard sample == .consent || sample == .consentRefused,
-              let link = URL(string: "dataline://link?code=sample-sample-sample").flatMap(JoinLink.init)
-        else { return }
-        consent = Consent(link: link)
-        if sample == .consentRefused { consent?.phase = .failed(.linkDoesNotWork) }
-    }
-    #endif
 }
 #endif

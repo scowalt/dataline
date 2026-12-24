@@ -68,6 +68,7 @@ scripts/mac run -watch 60 -fault ispEdge@20-35  # router, homeBox, ispEdge or in
 scripts/mac run -demo working -call isp         # a fixed call screen, with no requests
 scripts/mac run -appearance dark                # or light
 scripts/mac run -atLogin                        # start the way a login item does, with no window
+scripts/mac run -screenHeight 800               # fit windows as if the screen were this tall
 ```
 
 A debug build without `-server` uses `https://dataline.scowalt.com`. On a Mac that isn't linked, `-watch` writes its record to `Calls` and quits without sending it. `-call` takes any case of `CallSample`, such as `consent`, `wifiWeak`, `wifiInterference`, `cantTellYet`, `sent`, `waiting`, `paused` or `refused`.

@@ -114,6 +114,7 @@ public actor CallMonitor {
         let incomplete = path.ispEdge == nil && reachedInternet && Interfaces.route() != .vpn
             && ContinuousClock.now - learnedAt >= Self.relearnInterval
         guard gateway != path.router || incomplete else { return }
+        if gateway != path.router { notes.changeNetwork() }
         let learned = await Self.learnPath()
         learnedAt = .now
         watch?.use(learned)

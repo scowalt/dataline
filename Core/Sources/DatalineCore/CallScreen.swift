@@ -95,7 +95,7 @@ public struct Drop: Sendable, Equatable {
         case .router:
             slow ? "Your router is answering too slowly." : "Your router stopped answering."
         case .modemOrLine, .isp:
-            slow ? "Your router works, but the internet past it is too slow." : "Your router works, but the internet past it doesn't."
+            slow ? "Your router answers, but the internet past it is too slow." : "Your router answers, but the internet past it doesn't."
         case .undetermined(.notEnoughEvidence):
             "dataline can't tell yet where the trouble is."
         case .undetermined(.noHealthyBaseline):
@@ -136,7 +136,6 @@ public struct Drop: Sendable, Equatable {
 
     var cause: String {
         if lostCable { return "Your Mac lost its wired connection, so check the cable first." }
-        let onWiFi = link == .wifi
         return switch culprit {
         case .wifi where signalWasWeak == true: "Your Wi‑Fi signal was too weak."
         case .wifi: "Your Wi‑Fi had interference."
@@ -144,11 +143,7 @@ public struct Drop: Sendable, Equatable {
         case .wifiOrRouter where signalWasWeak == true: "Your Mac lost its Wi‑Fi where the signal is weak, so it was your router or the weak signal."
         case .wifiOrRouter: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
         case .router: "The trouble was at your router."
-        case .modemOrLine(homeBoxAnswered: nil):
-            onWiFi
-                ? "It wasn't your Wi‑Fi. It was past that, at the modem, the line or your internet provider."
-                : "It was past your Mac's connection to the router: at the modem, the line or your internet provider."
-        case .modemOrLine, .isp: onWiFi ? "It wasn't your Wi‑Fi or router." : "It wasn't your router."
+        case .modemOrLine, .isp: "The trouble looks to be past your router."
         case .undetermined(.notEnoughEvidence): "The drop was too short or the signs too mixed for dataline to tell where it was."
         case .undetermined(.noHealthyBaseline): "The internet never worked during the call, so dataline couldn't tell where it stopped."
         case .undetermined(.routerNeverAnswered): "Your router doesn't answer dataline's checks, so dataline couldn't tell where the trouble was."

@@ -51,6 +51,7 @@ public struct CallNotes: Sendable {
     private var lastBeat: Date?
     private var medium: Medium?
     private var usedVPN = false
+    private var changedNetwork = false
 
     public init(timeZone: String) {
         self.timeZone = timeZone
@@ -67,13 +68,18 @@ public struct CallNotes: Sendable {
         }
     }
 
+    public mutating func changeNetwork() {
+        changedNetwork = true
+    }
+
     public func annotate(_ record: CallRecord) -> CallRecord {
         var record = record
         record.lastBeat = lastBeat
         record.medium = medium
         record.usedVPN = usedVPN
         record.timeZone = timeZone
-        record.publicAddress = publicAddress
+        record.publicAddress = changedNetwork ? nil : publicAddress
+        record.provider?.city = nil
         return record
     }
 }

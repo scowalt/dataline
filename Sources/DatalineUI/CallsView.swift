@@ -9,24 +9,19 @@ struct CallsView<Home: View>: View {
     @ViewBuilder let home: Home
 
     var body: some View {
-        if let consent = calls.consent {
-            ConsentView(calls: calls, consent: consent)
+        if let drop = calls.drop {
+            DropView(steady: drop, perform: perform)
                 .padding()
         } else {
-            if let drop = calls.drop {
-                DropView(steady: drop, perform: perform)
-                    .padding()
-            } else {
-                VStack(spacing: 0) {
-                    if case .after(let summary, let status) = calls.summary {
-                        SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
-                            .padding()
-                    } else {
-                        home
-                    }
-                    ShareBox(calls: calls)
-                        .padding([.horizontal, .bottom])
+            VStack(spacing: 0) {
+                if case .after(let summary, let status) = calls.summary {
+                    SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
+                        .padding()
+                } else {
+                    home
                 }
+                ShareBox(calls: calls)
+                    .padding([.horizontal, .bottom])
             }
         }
     }
@@ -225,6 +220,20 @@ struct ConsentView: View {
     ]
 
     var body: some View {
+        FittedToScreen {
+            details
+                .padding([.horizontal, .top])
+                .padding(.bottom, 14)
+        } footer: {
+            VStack(spacing: 0) {
+                Divider()
+                actions
+                    .padding()
+            }
+        }
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Share your call reports?")
@@ -244,7 +253,11 @@ struct ConsentView: View {
 
             Text("You can stop at any time with the switch in dataline.")
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
+    private var actions: some View {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Toggle("Open dataline when I log in", isOn: Binding(
                     get: { consent.openAtLogin },

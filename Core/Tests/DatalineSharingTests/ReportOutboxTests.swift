@@ -215,6 +215,7 @@ private func endedAt(_ request: LocalServer.Request) throws -> String? {
         await outbox.flush()
         #expect(rig.server.requests.count == 1)
         #expect(files(in: rig.directory).isEmpty)
+        #expect(await rig.events.all.count { if case .expired = $0 { true } else { false } } == 1)
     }
 
     @Test(arguments: [400, 404, 413])

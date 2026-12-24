@@ -78,7 +78,8 @@ private func exampleRecord() -> CallRecord {
         lastBeat: date("2026-12-29T19:47:00Z"),
         medium: .wifi,
         usedVPN: false,
-        timeZone: "America/New_York"
+        timeZone: "America/New_York",
+        publicAddress: "203.0.113.200"
     )
 }
 
@@ -348,6 +349,34 @@ private func shape(_ value: Any) -> String {
 }
 
 @Suite struct CallReportPrivacyTests {
+    @Test(arguments: [nil, "2001:db8::7", "", "999.1.1.1", "203.0.113"] as [String?])
+    func withoutThePublicIPv4NoPublicAddressIsSent(known: String?) throws {
+        var record = exampleRecord()
+        record.publicAddress = known
+        let local = ["10.1.2.3", "172.16.0.1", "172.31.255.1", "100.64.0.1", "100.127.0.1", "169.254.1.1", "192.168.7.1"]
+        let public_ = ["198.51.100.1", "172.32.0.1", "100.128.0.1", "1.1.1.1", "8.8.8.8", "203.0.113.77", "2001:db8::1"]
+        record.incidents[0].traces[0].hops = (local + public_).enumerated().map { TraceHop(ttl: $0.offset + 1, address: $0.element, milliseconds: 1) }
+        let sent = try report(record)
+        let incident = try #require((sent["incidents"] as? [[String: Any]])?.first)
+        let hops = try #require((incident["traces"] as? [[String: Any]])?.first?["hops"] as? [[String: Any]])
+        #expect(hops.compactMap { $0["address"] as? String } == local)
+        let legs = try #require(sent["legs"] as? [[String: Any]])
+        #expect(legs.compactMap { $0["address"] as? String } == ["192.168.1.1", "192.168.100.1"])
+        #expect(!String(decoding: try CallReport.body(for: record, appVersion: "0.2.0"), as: UTF8.self).contains("198.51.100.1"))
+    }
+
+    @Test func theRecordKeepsNoCityAndForgetsThePublicAddressAfterANetworkChange() {
+        var record = exampleRecord()
+        record.provider = Provider(name: "Example ISP", asn: 64500, city: "Springfield")
+        var notes = CallNotes(timeZone: "UTC")
+        notes.publicAddress = "203.0.113.77"
+        #expect(notes.annotate(record).provider == Provider(name: "Example ISP", asn: 64500))
+        #expect(notes.annotate(record).publicAddress == "203.0.113.77")
+        notes.changeNetwork()
+        notes.publicAddress = "203.0.113.99"
+        #expect(notes.annotate(record).publicAddress == nil)
+    }
+
     @Test func thePublicAddressIsReadFromTheProviderLookupSoItCanBeHidden() {
         let meta = Data(#"{"asn":64500,"asOrganization":"Example ISP","clientIp":"203.0.113.77"}"#.utf8)
         #expect(Provider.clientAddress(cloudflareMeta: meta) == "203.0.113.77")

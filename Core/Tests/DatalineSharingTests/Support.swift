@@ -1,5 +1,6 @@
 import DatalineCore
 import Foundation
+import Testing
 @testable import DatalineSharing
 
 final class MemoryTokens: TokenStore, @unchecked Sendable {
@@ -73,4 +74,63 @@ func waitUntil(_ condition: @Sendable () async -> Bool) async -> Bool {
         try? await Task.sleep(for: .milliseconds(10))
     }
     return false
+}
+
+@MainActor
+final class FakeLoginItem: LoginItem {
+    var isOn = false
+    func turnOn() throws { isOn = true }
+    func turnOff() throws { isOn = false }
+}
+
+final class Clock: @unchecked Sendable {
+    var now = Date()
+}
+
+let code = JoinLink(URL(string: "dataline://link?code=Ab3-_Ab3-_Ab3-_Ab3-_22")!)!
+
+let serverAnswers: @Sendable (LocalServer.Request) -> LocalServer.Response = { request in
+    request.path == "/v1/link" ? .init(status: 200, body: #"{"token":"new-token","sharingWith":"Sam"}"#) : .init(status: 204)
+}
+
+@MainActor
+final class LinkRig {
+    let server: LocalServer
+    let directory = temporaryDirectory()
+    let tokens = MemoryTokens()
+    let loginItem = FakeLoginItem()
+    let clock = Clock()
+    let defaults = MemoryDefaults()
+
+    init(server: LocalServer = LocalServer()) {
+        self.server = server
+        server.answer(serverAnswers)
+    }
+
+    isolated deinit {
+        server.stop()
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func sharing() -> Sharing {
+        let clock = clock
+        return Sharing(
+            client: SharingClient(server: server.url, timeout: 5),
+            directory: directory,
+            appVersion: "0.1.0",
+            defaults: defaults,
+            tokens: tokens,
+            loginItem: loginItem,
+            retryDelays: [],
+            now: { clock.now }
+        )
+    }
+
+    var paths: [String] { server.requests.map { "\($0.method) \($0.path.hasPrefix("/v1/calls/") ? "/v1/calls" : $0.path)" } }
+
+    func record(in sharing: Sharing) async throws {
+        let recording = try #require(await sharing.outbox.begin())
+        try await sharing.outbox.save(callRecord(), as: recording)
+        await sharing.outbox.finish(recording)
+    }
 }

@@ -10,6 +10,7 @@ public actor ReportOutbox {
     public enum Event: Sendable, Equatable {
         case accepted(UUID)
         case rejected(UUID, status: Int)
+        case expired(UUID)
         case refused
     }
 
@@ -90,8 +91,8 @@ public actor ReportOutbox {
         }
     }
 
-    public func waiting() -> [UUID] {
-        pending().map(\.0)
+    public func holds(_ id: UUID) -> Bool {
+        FileManager.default.fileExists(atPath: url(id).path(percentEncoded: false))
     }
 
     public func flush() async {
@@ -118,6 +119,7 @@ public actor ReportOutbox {
             let last = record.end ?? record.lastBeat ?? record.start
             if now().timeIntervalSince(last) > Self.maximumAge {
                 remove(id)
+                await notify(.expired(id))
                 continue
             }
             let token: String

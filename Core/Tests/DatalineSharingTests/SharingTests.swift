@@ -4,68 +4,9 @@ import Testing
 @testable import DatalineSharing
 
 @MainActor
-private final class FakeLoginItem: LoginItem {
-    var isOn = false
-    func turnOn() throws { isOn = true }
-    func turnOff() throws { isOn = false }
-}
-
-private final class Clock: @unchecked Sendable {
-    var now = Date()
-}
-
-private let code = JoinLink(URL(string: "dataline://link?code=Ab3-_Ab3-_Ab3-_Ab3-_22")!)!
-
-private let serverAnswers: @Sendable (LocalServer.Request) -> LocalServer.Response = { request in
-    request.path == "/v1/link" ? .init(status: 200, body: #"{"token":"new-token","sharingWith":"Sam"}"#) : .init(status: 204)
-}
-
-@MainActor
-private final class Rig {
-    let server: LocalServer
-    let directory = temporaryDirectory()
-    let tokens = MemoryTokens()
-    let loginItem = FakeLoginItem()
-    let clock = Clock()
-    let defaults = MemoryDefaults()
-
-    init(server: LocalServer = LocalServer()) {
-        self.server = server
-        server.answer(serverAnswers)
-    }
-
-    isolated deinit {
-        server.stop()
-        try? FileManager.default.removeItem(at: directory)
-    }
-
-    func sharing() -> Sharing {
-        let clock = clock
-        return Sharing(
-            client: SharingClient(server: server.url, timeout: 5),
-            directory: directory,
-            appVersion: "0.1.0",
-            defaults: defaults,
-            tokens: tokens,
-            loginItem: loginItem,
-            retryDelays: [],
-            now: { clock.now }
-        )
-    }
-
-    var paths: [String] { server.requests.map { "\($0.method) \($0.path.hasPrefix("/v1/calls/") ? "/v1/calls" : $0.path)" } }
-
-    func record(in sharing: Sharing) async throws {
-        let recording = try #require(await sharing.outbox.begin())
-        try await sharing.outbox.save(callRecord(), as: recording)
-        await sharing.outbox.finish(recording)
-    }
-}
-
-@MainActor
 @Suite struct SharingTests {
     @Test func anUnlinkedLaunchMakesNoRequestAndWritesNothing() async {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         await sharing.start()
         await sharing.sendWhatIsDue()
@@ -77,7 +18,7 @@ private final class Rig {
     }
 
     @Test func linkingKeepsTheTokenChecksInAndTurnsOnOpenAtLogin() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: true)
         #expect(sharing.state == .on(sharingWith: "Sam"))
@@ -90,7 +31,7 @@ private final class Rig {
     }
 
     @Test func aUsedLinkChangesNothing() async {
-        let rig = Rig()
+        let rig = LinkRig()
         rig.server.answer { _ in .init(status: 404) }
         let sharing = rig.sharing()
         await #expect(throws: Sharing.LinkProblem.linkDoesNotWork) { try await sharing.link(code, openAtLogin: true) }
@@ -100,7 +41,7 @@ private final class Rig {
     }
 
     @Test func anUnreachableServerCanBeTriedAgain() async throws {
-        let rig = Rig(server: LocalServer(listening: false))
+        let rig = LinkRig(server: LocalServer(listening: false))
         let sharing = rig.sharing()
         await #expect(throws: Sharing.LinkProblem.unreachable) { try await sharing.link(code, openAtLogin: false) }
         rig.server.start()
@@ -110,7 +51,7 @@ private final class Rig {
     }
 
     @Test func launchingGetsReadyToRecordWithoutWaitingForTheServer() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         try await rig.sharing().link(code, openAtLogin: false)
         let before = rig.paths.count
         rig.server.answer { _ in .init(status: 204, delay: 3) }
@@ -122,7 +63,7 @@ private final class Rig {
     }
 
     @Test func checkInIsOnceADay() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         rig.clock.now += 23 * 3600
@@ -134,7 +75,7 @@ private final class Rig {
     }
 
     @Test func switchedOffSendsNothingAndSwitchingOnNeedsNoLink() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: true)
         rig.server.stop()
@@ -158,8 +99,33 @@ private final class Rig {
         #expect(rig.loginItem.isOn)
     }
 
+    @Test(arguments: ["off", "remove", "relink"])
+    func aCheckInInProgressIsCancelled(by change: String) async throws {
+        let rig = LinkRig()
+        let sharing = rig.sharing()
+        try await sharing.link(code, openAtLogin: false)
+        rig.server.answer { request in request.path == "/v1/checkin" ? .init(status: 204, delay: 4) : serverAnswers(request) }
+        rig.clock.now += 48 * 3600
+        let before = rig.paths.count { $0 == "POST /v1/checkin" }
+        let lastCheckIn = rig.defaults.object(forKey: Sharing.Keys.lastCheckIn) as? Date
+        let checkingIn = Task { await sharing.checkInIfDue() }
+        #expect(await waitUntil { rig.server.requests.count { $0.path == "/v1/checkin" } == before + 1 })
+        let started = ContinuousClock.now
+        switch change {
+        case "off": await sharing.setSharing(false)
+        case "remove": await sharing.remove()
+        default:
+            rig.server.answer(serverAnswers)
+            try await sharing.link(code, openAtLogin: false)
+        }
+        await checkingIn.value
+        #expect(ContinuousClock.now - started < .seconds(2))
+        let recorded = rig.defaults.object(forKey: Sharing.Keys.lastCheckIn) as? Date
+        #expect(recorded == ["off": lastCheckIn, "remove": nil, "relink": rig.clock.now][change]!)
+    }
+
     @Test func aRefusedReportEndsSharing() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         rig.server.answer { _ in .init(status: 401) }
@@ -175,7 +141,7 @@ private final class Rig {
     }
 
     @Test func aRefusedCheckInEndsSharing() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         rig.server.answer { _ in .init(status: 401) }
@@ -185,7 +151,7 @@ private final class Rig {
     }
 
     @Test func aMissingTokenShowsAsALinkThatStoppedWorking() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let linked = rig.sharing()
         try await linked.link(code, openAtLogin: false)
         rig.tokens.delete()
@@ -199,7 +165,7 @@ private final class Rig {
 
     @Test(arguments: ["send", "checkIn", "switchOn", "upload"])
     func aTokenThatDisappearsWhileRunningEndsSharing(path: String) async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         let before = rig.paths.count
@@ -220,7 +186,7 @@ private final class Rig {
     }
 
     @Test func aLockedKeychainIsTriedAgain() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         rig.tokens.lockKeychain(true)
@@ -240,7 +206,7 @@ private final class Rig {
     }
 
     @Test func removingTheLinkEndsTheDeviceAndTurnsOffOnlyTheLoginItemItTurnedOn() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: true)
         await sharing.remove()
@@ -257,7 +223,7 @@ private final class Rig {
     }
 
     @Test func aSecondLinkDropsTheFirstOnesReportsAndDevice() async throws {
-        let rig = Rig()
+        let rig = LinkRig()
         let sharing = rig.sharing()
         try await sharing.link(code, openAtLogin: false)
         rig.server.stop()

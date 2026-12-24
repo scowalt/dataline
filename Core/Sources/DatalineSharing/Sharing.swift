@@ -58,6 +58,8 @@ public final class Sharing {
     public var stateChanged: (() -> Void)?
     public var accepted: ((UUID) -> Void)?
     public var rejected: ((UUID, Int) -> Void)?
+    public var expired: ((UUID) -> Void)?
+    public var relinked: (() -> Void)?
     public private(set) var outbox: ReportOutbox!
 
     private let client: SharingClient
@@ -66,6 +68,7 @@ public final class Sharing {
     private let tokens: any TokenStore
     private let loginItem: any LoginItem
     private let now: @Sendable () -> Date
+    private var checkingIn: Task<Void, Error>?
 
     public init(
         client: SharingClient,
@@ -128,12 +131,14 @@ public final class Sharing {
             try? await client.deleteDevice(token: linked.token)
             throw LinkProblem.couldNotSave
         }
+        cancelCheckIn()
         await outbox.close()
         await outbox.open()
         setOpenAtLogin(openAtLogin)
         defaults.removeObject(forKey: Keys.lastCheckIn)
         let name = String(linked.sharingWith.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         state = state.after(.linked(sharingWith: name.isEmpty ? Self.unnamed : name))
+        relinked?()
         if let previous { try? await client.deleteDevice(token: previous) }
         await checkInIfDue()
     }
@@ -145,6 +150,7 @@ public final class Sharing {
         if state.isOn {
             await sendWhatIsDue()
         } else {
+            cancelCheckIn()
             await outbox.close()
         }
     }
@@ -152,6 +158,7 @@ public final class Sharing {
     public func remove() async {
         let token = readableToken
         state = state.after(.removed)
+        cancelCheckIn()
         await outbox.close()
         tokens.delete()
         setOpenAtLogin(false)
@@ -162,15 +169,29 @@ public final class Sharing {
     public func checkInIfDue() async {
         guard state.isOn else { return }
         if tokens.read() == .missing { return await loseLink() }
-        guard let token = readableToken else { return }
+        guard checkingIn == nil, let token = readableToken else { return }
         if let last = defaults.object(forKey: Keys.lastCheckIn) as? Date, now().timeIntervalSince(last) < Self.checkInInterval { return }
-        do {
-            try await client.checkIn(appVersion: appVersion, token: token)
-            if state.isOn { defaults.set(now(), forKey: Keys.lastCheckIn) }
-        } catch SharingClient.Failure.unauthorized {
+        let client = client
+        let appVersion = appVersion
+        let request = Task { try await client.checkIn(appVersion: appVersion, token: token) }
+        checkingIn = request
+        let result = await request.result
+        guard checkingIn == request else { return }
+        checkingIn = nil
+        switch result {
+        case .success:
+            defaults.set(now(), forKey: Keys.lastCheckIn)
+        case .failure(SharingClient.Failure.unauthorized):
             guard readableToken == token else { return }
             await loseLink()
-        } catch {}
+        case .failure:
+            break
+        }
+    }
+
+    private func cancelCheckIn() {
+        checkingIn?.cancel()
+        checkingIn = nil
     }
 
     private var readableToken: String? {
@@ -194,6 +215,7 @@ public final class Sharing {
         switch event {
         case .accepted(let id): accepted?(id)
         case .rejected(let id, let status): rejected?(id, status)
+        case .expired(let id): expired?(id)
         case .refused: refused()
         }
     }
