@@ -51,7 +51,7 @@ When everything from the router outward fails:
 
 If the Wi‑Fi connection drops after an outage was named, the name stays. If it drops first, the answer is Wi‑Fi when the radio had changed as above, and otherwise Wi‑Fi or router until those 30 seconds pass. After the Mac wakes, an outage can't start until the internet has answered once or 30 seconds have passed.
 
-The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part and that the right answer is given often enough, 200 seeded calls for each situation. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
+The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part and that the right answer is given often enough, 200 seeded calls for each situation, or 100 in CI unless the workflow is run by hand. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
 
 ### Linking
 
