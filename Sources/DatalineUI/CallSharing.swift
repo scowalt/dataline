@@ -118,7 +118,7 @@ public final class CallSharing {
 
     var summary: CallScreen? {
         guard let sample else { return session.summary }
-        return sample.finished.flatMap { CallScreen(call: $0, report: sample == .sent ? .sent : .waiting) }
+        return sample.finished.flatMap { CallScreen(call: $0, report: sample == .waiting ? .waiting : .sent) }
     }
 
     public var isInDrop: Bool { drop != nil }

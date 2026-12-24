@@ -22,6 +22,7 @@ public enum CallSample: String, CaseIterable, Sendable {
     case vpn
     case sent
     case waiting
+    case sentLong
     case paused
     case refused
 
@@ -57,7 +58,7 @@ public enum CallSample: String, CaseIterable, Sendable {
         case .routerSilent: (.undetermined(.routerNeverAnswered), Radio())
         case .ispEdgeUnknown: (.undetermined(.ispEdgeUnknown), Radio())
         case .vpn: (.undetermined(.vpn), Radio())
-        case .consent, .consentRefused, .before, .sent, .waiting, .paused, .refused: nil
+        case .consent, .consentRefused, .before, .sent, .waiting, .sentLong, .paused, .refused: nil
         }
     }
 
@@ -69,8 +70,15 @@ public enum CallSample: String, CaseIterable, Sendable {
     }
 
     public var finished: CallRecord? {
-        guard self == .sent || self == .waiting else { return nil }
         let start = Date(timeIntervalSince1970: 1_798_570_800)
+        if self == .sentLong {
+            let causes: [Culprit] = [.isp, .wifi, .wifiOrRouter, .router, .undetermined(.notEnoughEvidence), .modemOrLine(homeBoxAnswered: nil)]
+            return Self.record(start: start, end: start.addingTimeInterval(2820), incidents: causes.enumerated().map { index, culprit in
+                let began = start.addingTimeInterval(Double(300 + index * 400))
+                return Self.incident(.outage, culprit, Radio(), from: began, to: began.addingTimeInterval(93))
+            })
+        }
+        guard self == .sent || self == .waiting else { return nil }
         return Self.record(start: start, end: start.addingTimeInterval(2820), incidents: [
             Self.incident(.outage, .isp, Radio(), from: start.addingTimeInterval(848), to: start.addingTimeInterval(941)),
             Self.incident(.degraded, .modemOrLine(homeBoxAnswered: true), Radio(), from: start.addingTimeInterval(1860), to: start.addingTimeInterval(1965)),
