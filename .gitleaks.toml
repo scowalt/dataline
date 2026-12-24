@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The Cloudflare Access audience tag is a public identifier"
+condition = "AND"
+paths = ['''^worker/wrangler\.jsonc$''']
+regexTarget = "line"
+regexes = ['''"ACCESS_AUD": "[0-9a-f]{64}"''']
