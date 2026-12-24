@@ -659,6 +659,90 @@ let ``a home drop in the same call keeps its own cause, with its steps first`` (
             Assert.Equal(onPhone, List.last fromOverview)
             Assert.Equal<string list>(stepTitles (overviewPage [ call [ home ] ]), fromOverview |> List.filter ((<>) onPhone))
 
+let private bars (html: string) =
+    [ for found in Regex.Matches(html, @"<span>([^<]*)</span><svg class=""bar"".*?</svg><span class=""n"">(\d+)</span>") ->
+          decoded found.Groups.[1].Value, int found.Groups.[2].Value ]
+    |> Map.ofList
+
+let private details = inner @"<li><div><b>.*?</b><span>(.*?)</span>"
+
+let private counted =
+    [ "Router", @"(\d+) drops? (?:on a cable |on Wi‑Fi |not on Wi‑Fi |on another kind of connection )?(?:was|were) the router"
+      "Router", @"Wi‑Fi network disappeared on (\d+) drops"
+      "Wi‑Fi or router", @"(\d+) (?:drops )?(?:was|were) the Wi‑Fi or the router"
+      "Wi‑Fi", @"(\d+) drops were on the Wi‑Fi"
+      "Cable or router", @"(\d+) drops were the cable or the router"
+      "Modem or ISP line", @"(\d+) (?:drops were the modem or the ISP's line|on the modem or line)"
+      "ISP's network", @"(\d+) (?:drops were )?in the ISP's network" ]
+
+[<Fact>]
+let ``router drops split over two steps say which drops each step means`` () =
+    let cabled =
+        { incident RouterAtFault with
+            Link = Some Wired
+            LinkLost = Some false }
+
+    let html = decoded (overviewPage [ call [ cabled; incident WifiOrRouterAtFault; incident RouterAtFault ] ])
+    Assert.Contains("<h1>2 of Sam's 3 drops were the router</h1>", html)
+    Assert.Contains("<span>1 drop on a cable was the router and 1 was the Wi‑Fi or the router.</span>", html)
+    Assert.Contains("<span>1 drop on Wi‑Fi was the router, on Dec 29, when the network disappeared.</span>", html)
+
+[<Fact>]
+let ``every counted detail on the overview agrees with the headline and the bars`` () =
+    let drop (culprit: Culprit) (link: Connection) (lost: bool option) =
+        { incident culprit with
+            Link = Some link
+            LinkLost = lost }
+
+    let kinds =
+        [ drop RouterAtFault Wifi (Some true)
+          drop RouterAtFault Wired (Some false)
+          drop RouterAtFault OtherConnection None
+          drop RouterAtFault Wired (Some true)
+          drop WifiOrRouterAtFault Wifi (Some true)
+          drop WifiAtFault Wifi None
+          drop (ModemOrLine None) Wired None
+          drop IspAtFault Wired None
+          drop (Undetermined(Some PhoneHotspot)) Wifi None ]
+
+    let rec picks (size: int) (from: Incident list) : Incident list list =
+        match size, from with
+        | 0, _ -> [ [] ]
+        | _, [] -> []
+        | _, head :: tail -> (picks (size - 1) from |> List.map (fun rest -> head :: rest)) @ picks size tail
+
+    for size in [ 1; 2; 3; 4 ] do
+        for drops in picks size kinds do
+            let html = overviewPage [ call drops ]
+            let tally = bars html
+            let said = details html
+            let seen = drops |> List.map (fun d -> d.Culprit, d.Link, d.LinkLost)
+            let context = $"{seen}: {said}"
+            let bar (cause: string) = tally |> Map.tryFind cause |> Option.defaultValue 0
+
+            let claims =
+                [ for line in said do
+                      for cause, pattern in counted do
+                          for found in Regex.Matches(line, pattern) -> cause, int found.Groups.[1].Value, line ]
+
+            for cause, lines in claims |> List.groupBy (fun (cause, _, _) -> cause) do
+                let numbers = lines |> List.map (fun (_, n, _) -> n)
+                let shown = bar cause
+                let totals = if cause = "Router" then [ List.sum numbers ] else numbers
+
+                for total in totals do
+                    Assert.True((total = shown), $"{context}: the details count {total} for {cause}, the bar {shown}")
+
+            if said |> List.exists (fun line -> line.Contains "the router drop on" || line.Contains "network disappeared on Dec") then
+                let routers = bar "Router"
+                Assert.True((routers = 1), $"{context}: speaks of one router drop, the bar has {routers}")
+
+            let headline = inner @"<h1>(.*?)</h1>" html |> List.head
+            let most = Regex.Match(headline, @"^(?:All )?(\d+) (?:of .*? )?drops were the router$")
+
+            if most.Success then
+                Assert.Equal(int most.Groups.[1].Value, bar "Router")
+
 [<Fact>]
 let ``the join page names a phone's hotspot among what is shared`` () =
     Assert.Contains(

@@ -1,11 +1,13 @@
 module Dataline.Worker.Core.Pattern
 
 open Dataline.Worker.Core.Meaning
+open Dataline.Worker.Core.Report
 open Dataline.Worker.Core.Wording
 
 type Drop =
     { At: Time.Instant
       Meaning: Meaning
+      Link: Connection
       Day: string }
 
 type Tally = (Blame * int) list
@@ -80,7 +82,21 @@ let summary (drops: Drop list) : string list =
 
     Option.toList verdict @ unclear
 
-let private detail (fix: Fix) (found: Drop list) =
+let private were (n: int) = if n = 1 then "was" else "were"
+
+let private offWifi (found: Drop list) =
+    let links =
+        found
+        |> List.filter (fun drop -> drop.Meaning.Blame = OnRouter)
+        |> List.map (fun drop -> drop.Link)
+        |> List.distinct
+
+    match links with
+    | [ Wired ] -> " on a cable"
+    | [ OtherConnection ] -> " on another kind of connection"
+    | _ -> " not on Wi‑Fi"
+
+let private detail (splitRouter: bool) (fix: Fix) (found: Drop list) =
     let day = (found |> List.maxBy (fun drop -> drop.At)).Day
     let many = found.Length
 
@@ -94,9 +110,15 @@ let private detail (fix: Fix) (found: Drop list) =
     | CheckCable ->
         if many = 1 then $"For the drop on {day}."
         else $"{many} drops were the cable or the router."
+    | RestartRouter when splitRouter ->
+        let rest = if many = 1 then $", on {day}." else ". If it keeps dropping, replace it."
+        $"""{count many "drop"}{offWifi found} {were many} the router{rest}"""
     | RestartRouter ->
         if many = 1 then $"Only if the router drop on {day} happens again."
         else $"{many} drops were the router. If it keeps dropping, replace it."
+    | CheckRouterPower when splitRouter ->
+        let on = if many = 1 then $", on {day}," else ","
+        $"""{count many "drop"} on Wi‑Fi {were many} the router{on} when the network disappeared."""
     | CheckRouterPower ->
         if many = 1 then $"The Wi‑Fi network disappeared on {day}."
         else $"The Wi‑Fi network disappeared on {many} drops."
@@ -121,13 +143,13 @@ let private detail (fix: Fix) (found: Drop list) =
     | AskIsp
     | KeepTimes -> "Open the reports for what was known during each drop."
 
-let private sharedRestartDetail (found: Drop list) =
+let private sharedRestartDetail (splitRouter: bool) (found: Drop list) =
     let router = blamed found OnRouter
     let either = blamed found OnWifiOrRouter
-    let were (n: int) = if n = 1 then "was" else "were"
+    let where = if splitRouter then offWifi found else ""
     let advice = if router > 1 then ", so replace the router if it keeps dropping" else ""
 
-    $"""{count router "drop"} {were router} the router and {either} {were either} the Wi‑Fi or the router{advice}."""
+    $"""{count router "drop"}{where} {were router} the router and {either} {were either} the Wi‑Fi or the router{advice}."""
 
 let private contactStep (drops: Drop list) =
     let line = blamed drops OnModemOrLine
@@ -156,6 +178,9 @@ let steps (drops: Drop list) : Step list =
 
         let contact = if beyond >= ispContactThreshold then [ contactStep drops ] else []
 
+        let has (fix: Fix) = atHome |> List.exists (fun drop -> drop.Meaning.Fix = fix)
+        let splitRouter = has RestartRouter && has CheckRouterPower
+
         let fixes =
             atHome
             |> List.groupBy (fun drop -> drop.Meaning.Fix)
@@ -166,8 +191,8 @@ let steps (drops: Drop list) : Step list =
                 { Title = title
                   Detail =
                     match same with
-                    | [ fix, found ] -> detail fix found
-                    | _ -> sharedRestartDetail (List.collect snd same) })
+                    | [ fix, found ] -> detail splitRouter fix found
+                    | _ -> sharedRestartDetail splitRouter (List.collect snd same) })
 
         let wait =
             if beyond > 0 && beyond < ispContactThreshold then
@@ -193,6 +218,6 @@ let steps (drops: Drop list) : Step list =
                 []
             else
                 [ { Title = (hotspotStep onHotspot.Length).Title
-                    Detail = detail KeepPhoneInSignal onHotspot } ]
+                    Detail = detail splitRouter KeepPhoneInSignal onHotspot } ]
 
         home @ phone

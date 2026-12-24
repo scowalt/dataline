@@ -19,6 +19,7 @@ let private drop blame at : Pattern.Drop =
 
     { At = at
       Meaning = meaningOf Wifi (incident culprit)
+      Link = Wifi
       Day = "Dec 18" }
 
 let private drops blames = blames |> List.mapi (fun i blame -> drop blame (float i))

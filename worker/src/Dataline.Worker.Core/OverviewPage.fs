@@ -27,6 +27,7 @@ let private dropsOf (clock: Clock) (calls: DeviceCall list) : Pattern.Drop list 
         [ for incident in call.Report.Incidents ->
               { At = incident.StartedAt
                 Meaning = meaningOf call.Report.Connection incident
+                Link = linkOf call.Report.Connection incident
                 Day = monthDay (zone.At incident.StartedAt) } ])
 
 let private lastSeen (now: Instant) (device: DeviceView) =
