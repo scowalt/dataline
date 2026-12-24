@@ -61,7 +61,7 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 
 ## Call reports
 
-The server for shared call reports is a Cloudflare Worker in `worker/`, at `dataline.scowalt.com`. It takes reports from a linked Mac, shows Scott which part of the path caused each drop, and raises one alert per call with trouble. The app side of sharing isn't built yet. The Worker isn't deployed yet either.
+The server for shared call reports is a Cloudflare Worker in `worker/`, at `dataline.scowalt.com`. It takes reports from a linked Mac, shows Scott which part of the path caused each drop, and raises one alert per call with trouble.
 
 | Path | Who | What |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ The Bun tests run the compiled Worker in `wrangler dev` with a local D1 and a fa
 
 `.woodpecker/deploy.yaml` runs only when started by hand, and can't succeed until all of this exists:
 
-1. A D1 database named `dataline`. Put its ID in `worker/wrangler.jsonc` in place of `REPLACE_WITH_DATALINE_D1_DATABASE_ID`.
+1. A D1 database named `dataline`. Its ID goes in `database_id` in `worker/wrangler.jsonc`.
 2. Cloudflare Access: an application for `dataline.scowalt.com` that lets in only Scott, and bypass applications for `dataline.scowalt.com/v1/*`, `/join/*` and `/health`. Put the first application's audience tag in `ACCESS_AUD` in `worker/wrangler.jsonc`.
 3. With an account-wide token, once, from `worker/` after a build: `wrangler d1 migrations apply dataline --remote`, then `wrangler deploy`. This creates the Worker `dataline`, its custom domain and its two cron triggers. The pipeline can't create or change those, so repeat `wrangler deploy` by hand when the routes or crons change.
 4. Worker secrets: `ALERTS_TOKEN`, the token of a new alerts router source `dataline` (add it to `SOURCE_TOKENS`), and `ERROR_TRACKING_HOST` and `ERROR_TRACKING_KEY` for PostHog project 308110. Without the last two, error reporting is off.
