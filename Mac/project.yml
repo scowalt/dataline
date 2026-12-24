@@ -25,6 +25,8 @@ targets:
     dependencies:
       - package: Dataline
         product: DatalineUI
+      - package: Dataline
+        product: DatalineKit
       - package: DatalineCore
     info:
       path: Support/DatalineMac-Info.plist
@@ -36,6 +38,9 @@ targets:
         LSApplicationCategoryType: public.app-category.utilities
         LSUIElement: true
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.scowalt.dataline.link
+            CFBundleURLSchemes: [dataline]
         NSLocationUsageDescription: "dataline uses Location access only to read the name of the Wi‑Fi network you're on. It never reads or stores where you are."
         NSLocationWhenInUseUsageDescription: "dataline uses Location access only to read the name of the Wi‑Fi network you're on. It never reads or stores where you are."
         NSAppTransportSecurity:
@@ -55,6 +60,7 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        com.apple.security.network.server: true
         com.apple.security.personal-information.location: true
     settings:
       base:

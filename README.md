@@ -23,13 +23,67 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.
 
+## Call watch and sharing
+
+On a Mac that has been linked, dataline watches Zoom calls, says on screen how to get back on the call when the connection drops, and sends a report of each call to the person who sent the link. An unlinked dataline records and sends nothing. iPhone has none of this.
+
+A call starts when a Zoom process uses the microphone, or has played sound for 20 seconds without a break, for someone who joins muted. It ends 15 seconds after Zoom stops using both. Each change of Zoom's microphone and speaker use is logged under the `calls` category, as on or off and nothing else.
+
+During a call, dataline pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8 once a second. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs the last 60 seconds to be poor for calls by the limits above, with at least 5 lost seconds, or 5 that took over 300 ms or jumped by more than 50 ms, and clearly more of them than this call usually has. A delay that rises and stays within those limits is never a drop. A spell ends when the last 60 seconds are no longer poor.
+
+The failed part is the first one past everything that still works. Each part is compared with how it behaved while this call was healthy, so a provider machine that always ignores half its pings is not a failure. Usual delays come from the last healthy minute, so a lasting change becomes the new usual:
+
+| The part | Counts as |
+| --- | --- |
+| Clearly does better than the internet does in the same seconds, and no worse than usual | working |
+| Clearly does worse than usual, in the same seconds as the internet | failing |
+| Has trouble of its own at other times, or there are too few pings to tell | not evidence |
+
+"Clearly" is a Fisher exact test. When the evidence can't separate two parts, the answer names both or says what isn't known. An outage usually gets its name after 5 seconds, and a shorter one stays unnamed.
+
+A drop that starts while the Mac is on a phone's hotspot says nothing about the home, so it is never put on a home part: the screen says the phone's connection is the trouble, and the report says `phoneHotspot`. The network counts as a hotspot when macOS marks it expensive or its router address is in 172.20.10.0/28, which iPhones use. A drop that started at home keeps its cause when the Mac then moves to the hotspot. A hotspot drop ends when the Mac leaves the hotspot; if the other network is still down, that is a new drop, named only on what that network has shown. The gap while the Mac switches, either way and up to 15 seconds, isn't a drop of its own.
+
+When everything from the router outward fails:
+
+- Wi‑Fi, if the signal fell (15 dB, or 8 dB to below -75 dBm), the noise rose 10 dB, or the router still answers some pings while the link rate is at a quarter of its usual value. If the call was never healthy, a signal below -75 dBm is enough while the router still answers some pings.
+- The router, if the Wi‑Fi network itself went away: the Mac lost it with a steady signal above -75 dBm and a clean minute before, and stayed without it for 30 seconds while its Wi‑Fi was on. Turning Wi‑Fi off, rejoining or moving to another network ends that proof. On a cable, always the router.
+- Otherwise Wi‑Fi or router. A router that goes silent while the Mac stays joined looks the same as a stalled Wi‑Fi.
+
+If the Wi‑Fi connection drops after an outage was named, the name stays. If it drops first, the answer is Wi‑Fi when the radio had changed as above, and otherwise Wi‑Fi or router until those 30 seconds pass. After the Mac wakes, an outage can't start until the internet has answered once or 30 seconds have passed.
+
+The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part and that the right answer is given often enough, 200 seeded calls for each situation, or 100 in CI unless the workflow is run by hand. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
+
+### Linking
+
+A `dataline://link?code=…` link opens a consent screen. Nothing is requested until Share. Share exchanges the code for a token, which is kept in the Keychain, and by default makes dataline open at login without showing a window. The switch on the main screen stops watching, sending and check-ins at once and deletes reports that haven't been sent. "Remove this link" also ends the device on the server, forgets the token and turns off open at login if dataline turned it on.
+
+### What is sent
+
+One report per call, updated when a drop ends and when the call ends, and a check-in once a day. The format is `CallReport` in Core. It holds the times, the drops and their likely causes, Wi‑Fi signal strength, reply times and addresses along the path, the provider's name and AS number, the time zone and the app version. It never holds the Wi‑Fi network's name, the Mac's public address, location, anything about the meeting, or audio or video.
+
+Records wait as JSON files in `Reports` under the app's Application Support folder until the server accepts them, for at most 14 days. A failed send is retried after 5 seconds, 30 seconds, 2 minutes and then every 5 minutes, and when the network changes. A record left open by a crash is closed at its last beat and sent at the next launch. A 401, or a token that is gone from the Keychain, ends sharing until a new link is opened; a Keychain that is only locked is tried again. A 400, 404 or 413 for a finished call is final, so that report is dropped and the screen says it couldn't be sent.
+
+### Debug builds
+
+```bash
+scripts/mac run -server https://example.test   # use another server; release builds ignore it
+scripts/mac run -watch 60                       # treat the launch as a call of this length
+scripts/mac run -watch 60 -fault ispEdge@20-35  # router, homeBox, ispEdge or internet; seconds from the start
+scripts/mac run -demo working -call isp         # a fixed call screen, with no requests
+scripts/mac run -appearance dark                # or light
+scripts/mac run -atLogin                        # start the way a login item does, with no window
+scripts/mac run -screenHeight 800               # fit windows as if the screen were this tall
+```
+
+A debug build without `-server` uses `https://dataline.scowalt.com`. On a Mac that isn't linked, `-watch` writes its record to `Calls` and quits without sending it. `-call` takes any case of `CallSample`, such as `consent`, `wifiWeak`, `wifiInterference`, `cantTellYet`, `sent`, `waiting`, `paused` or `refused`.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `Core/` | `DatalineCore`: facts, the verdict rule, advice text, quality math and the copyable report. Builds and tests on Linux and macOS. |
-| `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets. |
-| `Sources/DatalineUI` | The shared SwiftUI screen. |
+| `Core/` | `DatalineCore`: facts, the verdict rule, advice text, quality math, the copyable report, call attribution, the call report format and the call screen's text. `DatalineSharing`: the report outbox and the linking state. Both build and test on Linux and macOS. |
+| `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets, plus Zoom call detection, the Keychain and open at login on Mac. |
+| `Sources/DatalineUI` | The shared SwiftUI screen, and the Mac's consent and call screens. |
 | `Sources/Dataline` | The iPhone app, built with xtool. |
 | `Mac/` | The Mac menu bar app: an XcodeGen project around `Mac/Sources`. |
 | `docs/spec.md` | The product spec. |

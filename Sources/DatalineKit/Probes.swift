@@ -124,6 +124,10 @@ enum Probes {
     }
 
     static func provider() async -> Provider? {
+        await lookUpProvider()?.provider
+    }
+
+    static func lookUpProvider() async -> (provider: Provider, publicAddress: String?)? {
         let session = makeSession(bypassingProxy: false)
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: Provider.lookupURL)
@@ -136,7 +140,7 @@ enum Probes {
            (response as? HTTPURLResponse)?.statusCode == 200 {
             provider.logo = logo
         }
-        return provider
+        return (provider, Provider.clientAddress(cloudflareMeta: body))
     }
 
     static func loads(_ url: URL) async -> Bool {

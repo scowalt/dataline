@@ -13,6 +13,15 @@ public struct HomeView: View {
     @State private var signInPage: SignInPage?
     @State private var copiedAt: Date?
 
+    #if os(macOS)
+    private var calls: CallSharing?
+
+    public init(model: AppModel, calls: CallSharing) {
+        self.model = model
+        self.calls = calls
+    }
+    #endif
+
     public init(model: AppModel) {
         self.model = model
     }
@@ -26,7 +35,22 @@ public struct HomeView: View {
                 SafariView(url: page.url).ignoresSafeArea()
             }
         #else
-        content.fixedSize(horizontal: false, vertical: true)
+        Group {
+            if let calls, let consent = calls.consent {
+                ConsentView(calls: calls, consent: consent)
+            } else {
+                FittedToScreen {
+                    if let calls, calls.state != .notLinked {
+                        CallsView(calls: calls, perform: perform) { content }
+                    } else {
+                        content
+                    }
+                } footer: {
+                    EmptyView()
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
         #endif
     }
 

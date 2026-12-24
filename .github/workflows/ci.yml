@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Test DatalineCore
+        env:
+          SITUATION_RUNS: ${{ github.event_name == 'workflow_dispatch' && '200' || '100' }}
         run: swift test --package-path Core
 
   worker:

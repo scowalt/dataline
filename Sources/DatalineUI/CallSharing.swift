@@ -1,0 +1,163 @@
+#if os(macOS)
+import DatalineCore
+import DatalineKit
+import DatalineSharing
+import Foundation
+import Observation
+import os
+
+@Observable
+public final class CallSharing {
+    static let productionServer = URL(string: "https://dataline.scowalt.com")!
+
+    public struct Consent: Equatable {
+        enum Phase: Equatable {
+            case asking
+            case linking
+            case failed(Sharing.LinkProblem)
+        }
+
+        public let link: JoinLink
+        var openAtLogin = true
+        var phase = Phase.asking
+    }
+
+    public var consent: Consent?
+
+    private let sharing: Sharing
+    private let session: CallSession
+    private var sample: CallSample?
+
+    #if DEBUG
+    @ObservationIgnored public var changes: () -> AsyncStream<CallChange> {
+        get { detector.changes }
+        set { detector.changes = newValue }
+    }
+    @ObservationIgnored public var fault: Fault? {
+        get { detector.fault }
+        set { detector.fault = newValue }
+    }
+    #endif
+
+    private let detector: Detector
+
+    private final class Detector {
+        var changes: () -> AsyncStream<CallChange> = { CallDetector.changes() }
+        #if DEBUG
+        var fault: Fault?
+        #endif
+    }
+
+    public init(arguments: [String]) {
+        var server = Self.productionServer
+        #if DEBUG
+        if let index = arguments.firstIndex(of: "-server"), arguments.indices.contains(index + 1) {
+            guard let url = URL(string: arguments[index + 1]), url.scheme == "https", url.host() != nil else {
+                fatalError("-server takes an https URL, not \(arguments[index + 1])")
+            }
+            server = url
+        }
+        #endif
+        let bundle = Bundle.main
+        sharing = Sharing(
+            client: SharingClient(server: server),
+            directory: URL.applicationSupportDirectory.appending(path: "Reports", directoryHint: .isDirectory),
+            appVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
+            defaults: UserDefaults.standard,
+            tokens: KeychainTokens(service: bundle.bundleIdentifier ?? "com.scowalt.dataline"),
+            loginItem: OpenAtLogin()
+        )
+        let detector = Detector()
+        self.detector = detector
+        session = CallSession(sharing: sharing, changes: { detector.changes() }, makeRecorder: { app in
+            let monitor = CallMonitor(app: app)
+            #if DEBUG
+            if let fault = detector.fault { await monitor.simulate(fault) }
+            #endif
+            return monitor
+        })
+        session.log = { message in
+            Logger(subsystem: "com.scowalt.dataline", category: "sharing").error("\(message, privacy: .public)")
+        }
+        #if DEBUG
+        if let index = arguments.firstIndex(of: "-call"), arguments.indices.contains(index + 1) {
+            sample = CallSample(rawValue: arguments[index + 1])
+            if sample == .consent || sample == .consentRefused {
+                consent = URL(string: "dataline://link?code=sample-sample-sample").flatMap(JoinLink.init).map { Consent(link: $0) }
+                if sample == .consentRefused { consent?.phase = .failed(.linkDoesNotWork) }
+            }
+        }
+        #endif
+    }
+
+    public func start() {
+        guard sample == nil else { return }
+        Task { await session.start() }
+        Task {
+            for await _ in PathChanges.stream() {
+                await sharing.sendWhatIsDue()
+            }
+        }
+        Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3600))
+                await sharing.sendWhatIsDue()
+            }
+        }
+    }
+
+    public var state: SharingState {
+        sample?.state ?? session.state
+    }
+
+    var drop: SteadyDrop? {
+        guard let sample else { return session.drop }
+        guard let record = sample.live, case .during(let drop) = CallScreen(call: record, report: .waiting) else { return nil }
+        return SteadyDrop(drop)
+    }
+
+    var summary: CallScreen? {
+        guard let sample else { return session.summary }
+        return sample.finished.flatMap { CallScreen(call: $0, report: sample == .waiting ? .waiting : .sent) }
+    }
+
+    public var isInDrop: Bool { drop != nil }
+
+    public func open(_ url: URL) {
+        guard let link = JoinLink(url), consent?.phase != .linking else { return }
+        consent = Consent(link: link)
+    }
+
+    func share() {
+        guard let asked = consent, asked.phase != .linking else { return }
+        consent?.phase = .linking
+        Task {
+            do {
+                try await sharing.link(asked.link, openAtLogin: asked.openAtLogin)
+                consent = nil
+            } catch {
+                consent?.phase = .failed(error as? Sharing.LinkProblem ?? .unreachable)
+            }
+        }
+    }
+
+    func declineConsent() {
+        consent = nil
+    }
+
+    func setSharing(_ on: Bool) {
+        guard sample == nil else { return }
+        Task { await sharing.setSharing(on) }
+    }
+
+    func removeLink() {
+        guard sample == nil else { return }
+        session.forgetCalls()
+        Task { await sharing.remove() }
+    }
+
+    func dismissSummary() {
+        session.dismissSummary()
+    }
+}
+#endif

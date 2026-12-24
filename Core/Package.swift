@@ -15,12 +15,19 @@ let package = Package(
     ],
     products: [
         .library(name: "DatalineCore", targets: ["DatalineCore"]),
+        .library(name: "DatalineSharing", targets: ["DatalineSharing"]),
     ],
     targets: [
         .target(name: "DatalineCore", swiftSettings: approachableConcurrency),
+        .target(name: "DatalineSharing", dependencies: ["DatalineCore"], swiftSettings: approachableConcurrency),
         .testTarget(
             name: "DatalineCoreTests",
             dependencies: ["DatalineCore"],
+            swiftSettings: approachableConcurrency
+        ),
+        .testTarget(
+            name: "DatalineSharingTests",
+            dependencies: ["DatalineCore", "DatalineSharing"],
             swiftSettings: approachableConcurrency
         ),
     ]

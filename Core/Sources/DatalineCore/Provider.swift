@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Provider: Sendable, Equatable {
+public struct Provider: Sendable, Equatable, Codable {
     public var name: String
     public var asn: Int?
     public var city: String?
@@ -30,6 +30,13 @@ public struct Provider: Sendable, Equatable {
         else { return nil }
         let city = meta.city?.trimmingCharacters(in: .whitespaces)
         self.init(name: name, asn: meta.asn, city: city?.isEmpty == false ? city : nil)
+    }
+
+    public static func clientAddress(cloudflareMeta data: Data) -> String? {
+        struct Meta: Decodable {
+            var clientIp: String?
+        }
+        return (try? JSONDecoder().decode(Meta.self, from: data))?.clientIp
     }
 
     public var peeringDBURL: URL? {
