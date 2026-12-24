@@ -2,16 +2,31 @@
 import CoreAudio
 import DatalineCore
 import Foundation
+import os
 
 public enum CallDetector {
+    private struct ZoomAudio: Equatable {
+        var microphone = false
+        var speaker = false
+    }
+
     private static let interval = Duration.seconds(2)
+    private static let logger = Logger(subsystem: "com.scowalt.dataline", category: "calls")
 
     public static func changes() -> AsyncStream<CallChange> {
         AsyncStream { continuation in
             let task = Task {
                 var presence = CallPresence()
+                var logged = ZoomAudio()
                 while !Task.isCancelled {
-                    if let change = presence.add(audioUses(), at: Date()) { continuation.yield(change) }
+                    let uses = audioUses()
+                    let zoom = uses.filter(\.isCallApp)
+                    let audio = ZoomAudio(microphone: zoom.contains(where: \.input), speaker: zoom.contains(where: \.output))
+                    if audio != logged {
+                        logger.notice("Zoom audio: microphone \(audio.microphone ? "on" : "off", privacy: .public), speaker \(audio.speaker ? "on" : "off", privacy: .public)")
+                        logged = audio
+                    }
+                    if let change = presence.add(uses, at: Date()) { continuation.yield(change) }
                     try? await Task.sleep(for: interval)
                 }
                 continuation.finish()
