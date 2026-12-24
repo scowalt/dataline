@@ -2,5 +2,13 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "automerge": false,
-  "minimumReleaseAge": "7 days"
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "Microsoft's registry reports no release time, so Renovate would hold this image back forever. Take a new version without one: worker/tests/toolchain fails until the image names the SDK in worker/global.json, and that SDK still waits the seven days.",
+      "matchPackageNames": ["mcr.microsoft.com/dotnet/sdk"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    }
+  ]
 }
