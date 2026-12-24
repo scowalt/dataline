@@ -57,7 +57,7 @@ A `dataline://link?code=…` link opens a consent screen. Nothing is requested u
 
 One report per call, updated when a drop ends and when the call ends, and a check-in once a day. The format is `CallReport` in Core. It holds the times, the drops and their likely causes, Wi‑Fi signal strength, reply times and addresses along the path, the provider's name and AS number, the time zone and the app version. It never holds the Wi‑Fi network's name, the Mac's public address, location, anything about the meeting, or audio or video.
 
-Records wait as JSON files in `Reports` under the app's Application Support folder until the server accepts them, for at most 14 days. A failed send is retried after 5 seconds, 30 seconds, 2 minutes, 10 minutes and then every 30 minutes, and when the network changes. A record left open by a crash is closed at its last beat and sent at the next launch. A 401, or a token that is gone from the Keychain, ends sharing until a new link is opened; a Keychain that is only locked is tried again. A 400, 404 or 413 for a finished call is final, so that report is dropped and the screen says it couldn't be sent.
+Records wait as JSON files in `Reports` under the app's Application Support folder until the server accepts them, for at most 14 days. A failed send is retried after 5 seconds, 30 seconds, 2 minutes and then every 5 minutes, and when the network changes. A record left open by a crash is closed at its last beat and sent at the next launch. A 401, or a token that is gone from the Keychain, ends sharing until a new link is opened; a Keychain that is only locked is tried again. A 400, 404 or 413 for a finished call is final, so that report is dropped and the screen says it couldn't be sent.
 
 ### Debug builds
 

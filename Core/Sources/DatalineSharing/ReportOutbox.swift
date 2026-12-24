@@ -13,7 +13,7 @@ public actor ReportOutbox {
         case refused
     }
 
-    public static let defaultRetryDelays: [Duration] = [.seconds(5), .seconds(30), .seconds(120), .seconds(600), .seconds(1800)]
+    public static let defaultRetryDelays: [Duration] = [.seconds(5), .seconds(30), .seconds(120), .seconds(300)]
     static let maximumAge: TimeInterval = 14 * 24 * 60 * 60
 
     private let directory: URL
