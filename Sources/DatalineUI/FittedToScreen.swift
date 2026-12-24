@@ -6,7 +6,7 @@ struct FittedToScreen<Content: View, Footer: View>: View {
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
     @State private var room: CGFloat = 600
-    @State private var contentHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat?
     @State private var footerHeight: CGFloat = 0
 
     var body: some View {
@@ -16,7 +16,7 @@ struct FittedToScreen<Content: View, Footer: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollEdgeEffectStyle(.hard, for: .top)
-            .frame(height: min(contentHeight, max(room - footerHeight, 80)))
+            .frame(height: contentHeight.map { min($0, max(room - footerHeight, 80)) })
             footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .background(ScreenFit { room = $0 })
