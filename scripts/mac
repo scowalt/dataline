@@ -33,12 +33,16 @@ build() {
   sync
   remote <<'EOF'
 cd ~/dataline-mac
+rm -rf ~/dataline-mac/dataline.app
 (cd src/Mac && xcodegen generate --quiet)
-xcodebuild -project src/Mac/DatalineMac.xcodeproj -scheme DatalineMac -configuration Debug \
-  -derivedDataPath DerivedData -quiet CODE_SIGN_IDENTITY=- build 2>&1 | grep -E "error|warning: " || true
+if ! xcodebuild -project src/Mac/DatalineMac.xcodeproj -scheme DatalineMac -configuration Debug \
+  -derivedDataPath DerivedData -quiet CODE_SIGN_IDENTITY=- build >build.log 2>&1; then
+  grep -E "error|warning: " build.log >&2 || tail -40 build.log >&2
+  exit 1
+fi
+grep -E "warning: " build.log || true
 app=$PWD/DerivedData/Build/Products/Debug/dataline.app
 codesign --force --sign - --entitlements src/Mac/Support/DatalineMac.entitlements "$app"
-rm -rf ~/dataline-mac/dataline.app
 ditto "$app" ~/dataline-mac/dataline.app
 echo ~/dataline-mac/dataline.app
 EOF
