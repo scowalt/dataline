@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from tree_sitter_language_pack import get_parser
+from tree_sitter import Parser
+from tree_sitter_language_pack import get_language
 
 
 LANGUAGES = {
@@ -155,7 +156,7 @@ class Finding:
 
 @lru_cache(maxsize=None)
 def parser(language):
-    return get_parser(language)
+    return Parser(get_language(language))
 
 
 def masked(data):

@@ -12,6 +12,10 @@ class CommentPolicyTests(unittest.TestCase):
     def test_each_ecosystem_rejects_comments_but_preserves_strings(self):
         cases = [
             ("a.py", 'value = "# data"\n# note\n'),
+            (
+                "a.swift",
+                'let trace = URL(string: "https://www.cloudflare.com/cdn-cgi/trace")! // note\n',
+            ),
             ("a.ts", 'const value = "// data";\n// note\n'),
             ("a.tsx", 'const value = <div>{"/* data */"}</div>;\n/* note */\n'),
             ("a.fs", 'let value = "// data"\n// note\n'),
