@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "dotnet fable src/Dataline.Worker -o dist --silent",
-    "test": "bun test tests/worker --timeout 60000"
+    "test": "bun test tests/worker tests/toolchain --timeout 60000"
   },
   "devDependencies": {
     "wrangler": "4.162.0"
