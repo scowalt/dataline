@@ -32,13 +32,38 @@ public struct Drop: Sendable, Equatable {
     public var kind: Incident.Kind
     public var culprit: Culprit
     public var start: Date
-    public var lostCable: Bool
+    public var link: Medium?
+    public var linkLost: Bool
+    public var signalWasWeak: Bool?
 
-    public init(kind: Incident.Kind, culprit: Culprit, start: Date, lostCable: Bool = false) {
+    public init(kind: Incident.Kind, culprit: Culprit, start: Date, link: Medium? = .wifi, linkLost: Bool = false, signalWasWeak: Bool? = false) {
         self.kind = kind
         self.culprit = culprit
         self.start = start
-        self.lostCable = lostCable
+        self.link = link
+        self.linkLost = linkLost
+        self.signalWasWeak = signalWasWeak
+    }
+
+    init(_ incident: Incident, onCall medium: Medium?) {
+        self.init(
+            kind: incident.kind,
+            culprit: incident.culprit,
+            start: incident.start,
+            link: incident.medium ?? medium,
+            linkLost: incident.linkLost == true,
+            signalWasWeak: incident.signalWasWeak
+        )
+    }
+
+    var lostCable: Bool { culprit == .router && linkLost }
+
+    var detail: Int {
+        switch culprit {
+        case .undetermined(.notEnoughEvidence), .undetermined(.noHealthyBaseline): 0
+        case .undetermined, .wifiOrRouter: 1
+        case .wifi, .router, .modemOrLine, .isp: 2
+        }
     }
 
     public func headline(at now: Date) -> String {
@@ -53,8 +78,16 @@ public struct Drop: Sendable, Equatable {
         let slow = kind == .degraded
         if lostCable { return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection." }
         return switch culprit {
-        case .wifi:
+        case .wifi where signalWasWeak == true:
             slow ? "Your Wi‑Fi signal is too weak for video here." : "Your Wi‑Fi signal got too weak."
+        case .wifi:
+            slow ? "Your Wi‑Fi has interference, and video is struggling." : "Your Wi‑Fi had interference, so nothing is getting through."
+        case .wifiOrRouter where !linkLost:
+            slow
+                ? "Your Mac was on Wi‑Fi, but getting through your router was unreliable. It may be the router or the Wi‑Fi."
+                : "Your Mac was still on Wi‑Fi when nothing got through your router. It may be the router or the Wi‑Fi."
+        case .wifiOrRouter where signalWasWeak == true:
+            "Your Mac lost its Wi‑Fi where the signal is weak. It may be your router, or the weak signal."
         case .wifiOrRouter:
             slow
                 ? "Your Mac keeps losing its Wi‑Fi although the signal is strong. It may be your router, or the Wi‑Fi itself."
@@ -63,8 +96,10 @@ public struct Drop: Sendable, Equatable {
             slow ? "Your router is answering too slowly." : "Your router stopped answering."
         case .modemOrLine, .isp:
             slow ? "Your router works, but the internet past it is too slow." : "Your router works, but the internet past it doesn't."
+        case .undetermined(.notEnoughEvidence):
+            "dataline can't tell yet where the trouble is."
         case .undetermined(.noHealthyBaseline):
-            "The internet was already down when the call started, so dataline can't tell where it stops."
+            "The internet hasn't worked since this call started, so dataline can't tell where it stops."
         case .undetermined(.routerNeverAnswered):
             "Your router never answers dataline's checks, so dataline can't tell where the trouble is."
         case .undetermined(.ispEdgeUnknown):
@@ -94,8 +129,31 @@ public struct Drop: Sendable, Equatable {
             [ChainLink(.device, .ok), ChainLink(.router, .broken), ChainLink(.internet, .unchecked)]
         case .modemOrLine, .isp, .undetermined(.ispEdgeUnknown):
             [ChainLink(.device, .ok), ChainLink(.router, .ok), ChainLink(.internet, .broken)]
-        case .undetermined(.noHealthyBaseline), .undetermined(.routerNeverAnswered), .undetermined(.vpn):
-            [ChainLink(.device, .ok), ChainLink(.internet, .broken)]
+        case .undetermined:
+            [ChainLink(.device, .ok), ChainLink(.router, .unchecked), ChainLink(.internet, .broken)]
+        }
+    }
+
+    var cause: String {
+        if lostCable { return "Your Mac lost its wired connection, so check the cable first." }
+        let onWiFi = link == .wifi
+        return switch culprit {
+        case .wifi where signalWasWeak == true: "Your Wi‑Fi signal was too weak."
+        case .wifi: "Your Wi‑Fi had interference."
+        case .wifiOrRouter where !linkLost: "Your Mac stayed on Wi‑Fi but couldn't get through your router, so it was your router or the Wi‑Fi itself."
+        case .wifiOrRouter where signalWasWeak == true: "Your Mac lost its Wi‑Fi where the signal is weak, so it was your router or the weak signal."
+        case .wifiOrRouter: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
+        case .router: "The trouble was at your router."
+        case .modemOrLine(homeBoxAnswered: nil):
+            onWiFi
+                ? "It wasn't your Wi‑Fi. It was past that, at the modem, the line or your internet provider."
+                : "It was past your Mac's connection to the router: at the modem, the line or your internet provider."
+        case .modemOrLine, .isp: onWiFi ? "It wasn't your Wi‑Fi or router." : "It wasn't your router."
+        case .undetermined(.notEnoughEvidence): "The drop was too short or the signs too mixed for dataline to tell where it was."
+        case .undetermined(.noHealthyBaseline): "The internet never worked during the call, so dataline couldn't tell where it stopped."
+        case .undetermined(.routerNeverAnswered): "Your router doesn't answer dataline's checks, so dataline couldn't tell where the trouble was."
+        case .undetermined(.ispEdgeUnknown): "dataline couldn't tell where past your router the trouble was."
+        case .undetermined(.vpn): "A VPN hid the path, so dataline couldn't tell where the trouble was."
         }
     }
 
@@ -107,6 +165,36 @@ public struct Drop: Sendable, Equatable {
         if minutes < 60 { return minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago" }
         let hours = minutes / 60
         return hours == 1 ? "1 hour ago" : "\(hours) hours ago"
+    }
+}
+
+public struct SteadyDrop: Sendable, Equatable {
+    public static let holdSeconds: TimeInterval = 8
+
+    private var shown: Drop
+    private var waiting: Drop?
+    private var waitingSince = Date.distantPast
+
+    public init(_ drop: Drop) {
+        shown = drop
+    }
+
+    public mutating func take(_ drop: Drop, at now: Date) {
+        shown = self.drop(at: now)
+        if drop.start != shown.start || drop.kind != shown.kind || drop.detail > shown.detail {
+            shown = drop
+            waiting = nil
+        } else if drop == shown {
+            waiting = nil
+        } else if drop != waiting {
+            waiting = drop
+            waitingSince = now
+        }
+    }
+
+    public func drop(at now: Date) -> Drop {
+        guard let waiting, now.timeIntervalSince(waitingSince) >= Self.holdSeconds else { return shown }
+        return waiting
     }
 }
 
@@ -137,7 +225,7 @@ public struct CallSummary: Sendable, Equatable {
     public var start: Date
     public var end: Date
     public var rows: [Row]
-    public var causes: [String]
+    public var drops: [Drop]
 
     public var headline: String {
         let times = switch rows.count {
@@ -152,24 +240,10 @@ public struct CallSummary: Sendable, Equatable {
     }
 
     public var cause: String {
-        let sentences = Set(causes)
-        guard sentences.count == 1, let only = sentences.first else { return "It didn't have the same cause every time." }
-        return only
-    }
-
-    static func sentence(_ culprit: Culprit, lostCable: Bool) -> String {
-        if lostCable { return "Your Mac lost its wired connection, so check the cable first." }
-        return switch culprit {
-        case .wifi: "Your Wi‑Fi signal was too weak."
-        case .wifiOrRouter: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
-        case .router: "The trouble was at your router."
-        case .modemOrLine(homeBoxAnswered: nil): "It wasn't your Wi‑Fi. It was past that, at the modem, the line or your internet provider."
-        case .modemOrLine, .isp: "It wasn't your Wi‑Fi or router."
-        case .undetermined(.noHealthyBaseline): "The internet was already down when the call started, so dataline couldn't tell where it stopped."
-        case .undetermined(.routerNeverAnswered): "Your router doesn't answer dataline's checks, so dataline couldn't tell where the trouble was."
-        case .undetermined(.ispEdgeUnknown): "dataline couldn't tell where past your router the trouble was."
-        case .undetermined(.vpn): "A VPN hid the path, so dataline couldn't tell where the trouble was."
-        }
+        let sentences = Set(drops.map(\.cause))
+        if sentences.count == 1, let only = sentences.first { return only }
+        let unplaced = drops.contains { if case .undetermined = $0.culprit { true } else { false } }
+        return unplaced ? "dataline couldn't tell the cause of every drop." : "It didn't have the same cause every time."
     }
 }
 
@@ -180,11 +254,11 @@ public enum CallScreen: Sendable, Equatable {
     public init?(call: CallRecord, report: ReportStatus) {
         guard let end = call.end else {
             guard let open = call.incidents.last, open.end == nil else { return nil }
-            self = .during(Drop(kind: open.kind, culprit: open.culprit, start: open.start, lostCable: open.lostCable))
+            self = .during(Drop(open, onCall: call.medium))
             return
         }
         guard !call.incidents.isEmpty else { return nil }
         let rows = call.incidents.map { CallSummary.Row(start: $0.start, seconds: ($0.end ?? end).timeIntervalSince($0.start), kind: $0.kind) }
-        self = .after(CallSummary(start: call.start, end: end, rows: rows, causes: call.incidents.map { CallSummary.sentence($0.culprit, lostCable: $0.lostCable) }), report)
+        self = .after(CallSummary(start: call.start, end: end, rows: rows, drops: call.incidents.map { Drop($0, onCall: call.medium) }), report)
     }
 }

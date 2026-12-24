@@ -145,10 +145,9 @@ public actor CallMonitor {
     }
 
     private func saveIfDue() async {
-        if let saved, saved.headlines == headlines, ContinuousClock.now - saved.at < Self.saveInterval { return }
         let isNews = saved?.headlines != headlines
-        await store()
-        if isNews, let record { await changed(record) }
+        if isNews || saved.map({ ContinuousClock.now - $0.at >= Self.saveInterval }) ?? true { await store() }
+        if isNews || watch?.hasOpenIncident == true, let record { await changed(record) }
     }
 
     private func store() async {

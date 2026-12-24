@@ -31,7 +31,7 @@ public final class CallSharing {
     public private(set) var state = SharingState.notLinked
     public var consent: Consent?
 
-    private var live: CallRecord?
+    private(set) var drop: SteadyDrop?
     private var finished: Finished?
     private var acceptedReports: Set<UUID> = []
     private var rejectedReports: Set<UUID> = []
@@ -87,11 +87,10 @@ public final class CallSharing {
             self?.rejectedReports.insert(id)
         }
         watcher.updated = { [weak self] record in
-            self?.live = record
-            self?.finished = nil
+            self?.follow(record)
         }
         watcher.ended = { [weak self] id, record in
-            self?.live = nil
+            self?.drop = nil
             self?.finished = record.incidents.isEmpty ? nil : Finished(id: id, record: record)
         }
         Task {
@@ -112,8 +111,7 @@ public final class CallSharing {
         }
     }
 
-    public var screen: CallScreen? {
-        if let live, let screen = CallScreen(call: live, report: .waiting), case .during = screen { return screen }
+    var summary: CallScreen? {
         guard let finished else { return nil }
         let status: ReportStatus = if acceptedReports.contains(finished.id) {
             .sent
@@ -125,9 +123,7 @@ public final class CallSharing {
         return CallScreen(call: finished.record, report: status)
     }
 
-    public var isInDrop: Bool {
-        if case .during = screen { true } else { false }
-    }
+    public var isInDrop: Bool { drop != nil }
 
     public func open(_ url: URL) {
         guard let link = JoinLink(url), consent?.phase != .linking else { return }
@@ -158,7 +154,7 @@ public final class CallSharing {
 
     func removeLink() {
         guard !isSample else { return }
-        live = nil
+        drop = nil
         finished = nil
         Task { await sharing.remove() }
     }
@@ -173,8 +169,21 @@ public final class CallSharing {
             watcher.start(changes())
         } else {
             watcher.stop()
-            live = nil
+            drop = nil
             finished?.stopped = if case .refused = state { .linkRefused } else { .sharingOff }
+        }
+    }
+
+    private func follow(_ record: CallRecord) {
+        finished = nil
+        guard case .during(let now) = CallScreen(call: record, report: .waiting) else {
+            drop = nil
+            return
+        }
+        if drop == nil {
+            drop = SteadyDrop(now)
+        } else {
+            drop?.take(now, at: Date())
         }
     }
 
@@ -186,7 +195,7 @@ public final class CallSharing {
     private func show(_ sample: CallSample) {
         isSample = true
         state = sample.state
-        live = sample.live
+        if let record = sample.live { follow(record) }
         if let record = sample.finished {
             let id = UUID()
             finished = Finished(id: id, record: record)

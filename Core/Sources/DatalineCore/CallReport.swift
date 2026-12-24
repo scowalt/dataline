@@ -98,7 +98,9 @@ public struct CallReport: Encodable, Sendable, Equatable {
             let signals = beats.compactMap(\.link.signalDBm).sorted()
             wifiSignalDBm = signals.isEmpty ? nil : signals[signals.count / 2]
             legs = Leg.allCases.compactMap { leg in
-                let samples = beats.columns(of: leg).flatMap(\.self)
+                let samples: [Double?] = beats.flatMap { beat in
+                    beat.replies(of: leg).filter { $0 != .notProbed }.map(\.milliseconds)
+                }
                 guard !samples.isEmpty else { return nil }
                 let lost = samples.count - samples.compactMap(\.self).count
                 return LegReading(
@@ -143,6 +145,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
         var endedAt: Date?
         var kind: Incident.Kind
         var culprit: Cause
+        var link: Medium?
         var linkLost: Bool?
         var during: Measure?
         var after: Measure?
@@ -154,6 +157,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
             endedAt = incident.end
             kind = incident.kind
             culprit = Cause(incident.culprit)
+            link = incident.medium
             linkLost = incident.linkLost
             let end = incident.end
             during = Measure(incident.beats.filter { beat in beat.time >= incident.start && end.map { beat.time < $0 } ?? true })
@@ -181,6 +185,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
             try container.encode(endedAt, forKey: .endedAt)
             try container.encode(kind, forKey: .kind)
             try container.encode(culprit, forKey: .culprit)
+            try container.encode(link, forKey: .link)
             try container.encode(linkLost, forKey: .linkLost)
             try container.encode(during, forKey: .during)
             try container.encode(after, forKey: .after)
@@ -188,7 +193,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
             try container.encode(traces, forKey: .traces)
         }
 
-        enum CodingKeys: CodingKey { case startedAt, endedAt, kind, culprit, linkLost, during, after, series, traces }
+        enum CodingKeys: CodingKey { case startedAt, endedAt, kind, culprit, link, linkLost, during, after, series, traces }
     }
 
     var schemaVersion = 1
@@ -284,25 +289,6 @@ public struct CallReport: Encodable, Sendable, Equatable {
         guard items.count > limit else { return items }
         guard limit > 1 else { return Array(items.prefix(max(limit, 0))) }
         return (0..<limit).map { items[$0 * (items.count - 1) / (limit - 1)] }
-    }
-}
-
-extension Incident {
-    var linkLost: Bool? {
-        let during = beats.filter { beat in beat.time >= start && end.map { beat.time <= $0 } ?? true }
-        guard !during.isEmpty else { return nil }
-        switch kind {
-        case .outage:
-            return during.prefix(CallWatch.silentBeatsToOpen).contains { $0.link == .disconnected }
-        case .degraded:
-            let connected = during.filter { $0.link != .disconnected }
-            return connected.count < during.count && !CallWatch.internetIsPoor(connected)
-        }
-    }
-
-    var lostCable: Bool {
-        guard culprit == .router, linkLost == true else { return false }
-        return beats.last { $0.time < start && $0.link != .disconnected }?.link == .wired
     }
 }
 

@@ -13,12 +13,12 @@ struct CallsView<Home: View>: View {
             ConsentView(calls: calls, consent: consent)
                 .padding()
         } else {
-            if case .during(let drop) = calls.screen {
-                DropView(drop: drop, perform: perform)
+            if let drop = calls.drop {
+                DropView(steady: drop, perform: perform)
                     .padding()
             } else {
                 VStack(spacing: 0) {
-                    if case .after(let summary, let status) = calls.screen {
+                    if case .after(let summary, let status) = calls.summary {
                         SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
                             .padding()
                     } else {
@@ -33,27 +33,34 @@ struct CallsView<Home: View>: View {
 }
 
 struct DropView: View {
-    let drop: Drop
+    let steady: SteadyDrop
     let perform: (FixAction) -> Void
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let drop = steady.drop(at: timeline.date)
+            content(drop, at: timeline.date)
+                .animation(.easeInOut(duration: 0.3), value: drop)
+        }
+    }
+
+    private func content(_ drop: Drop, at now: Date) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("During your Zoom call")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    Text(drop.headline(at: timeline.date))
-                        .font(.title.bold())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                Text(drop.headline(at: now))
+                    .font(.title.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
             }
 
             ChainView(links: drop.chain, brokenColor: drop.kind == .outage ? .red : .orange)
                 .frame(maxWidth: .infinity)
 
             Text(drop.explanation)
+                .contentTransition(.opacity)
                 .fixedSize(horizontal: false, vertical: true)
                 .card()
 
@@ -205,6 +212,7 @@ struct ConsentView: View {
     private static let sent = [
         "When a Zoom call started and ended, and when your connection dropped or got slow",
         "Your Wi‑Fi signal strength, and how your router, modem and internet provider answered, with their network addresses",
+        "Whether your Mac used Wi‑Fi or a network cable, and whether a VPN was on",
         "Your internet provider's name, your time zone and dataline's version",
         "Once a day, that dataline is running",
     ]

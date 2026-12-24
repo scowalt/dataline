@@ -4,14 +4,18 @@ public enum CallSample: String, CaseIterable, Sendable {
     case consent
     case consentRefused
     case before
-    case wifi
+    case wifiWeak
+    case wifiInterference
     case wifiOrRouter
+    case wifiOrRouterConnected
     case router
+    case cableLost
     case modemAnswered
     case modemSilent
     case modemUnknown
     case isp
     case slow
+    case cantTellYet
     case noBaseline
     case routerSilent
     case ispEdgeUnknown
@@ -20,6 +24,12 @@ public enum CallSample: String, CaseIterable, Sendable {
     case waiting
     case paused
     case refused
+
+    private struct Radio {
+        var signalDBm = -50
+        var lost = false
+        var wired = false
+    }
 
     public var state: SharingState {
         switch self {
@@ -30,43 +40,61 @@ public enum CallSample: String, CaseIterable, Sendable {
         }
     }
 
-    private var culprit: Culprit? {
+    private var drop: (culprit: Culprit, radio: Radio)? {
         switch self {
-        case .wifi: .wifi
-        case .wifiOrRouter: .wifiOrRouter
-        case .router: .router
-        case .modemAnswered: .modemOrLine(homeBoxAnswered: true)
-        case .modemSilent: .modemOrLine(homeBoxAnswered: false)
-        case .modemUnknown: .modemOrLine(homeBoxAnswered: nil)
-        case .isp, .slow: .isp
-        case .noBaseline: .undetermined(.noHealthyBaseline)
-        case .routerSilent: .undetermined(.routerNeverAnswered)
-        case .ispEdgeUnknown: .undetermined(.ispEdgeUnknown)
-        case .vpn: .undetermined(.vpn)
+        case .wifiWeak: (.wifi, Radio(signalDBm: -82))
+        case .wifiInterference: (.wifi, Radio())
+        case .wifiOrRouter: (.wifiOrRouter, Radio(lost: true))
+        case .wifiOrRouterConnected: (.wifiOrRouter, Radio())
+        case .router: (.router, Radio())
+        case .cableLost: (.router, Radio(lost: true, wired: true))
+        case .modemAnswered: (.modemOrLine(homeBoxAnswered: true), Radio())
+        case .modemSilent: (.modemOrLine(homeBoxAnswered: false), Radio())
+        case .modemUnknown: (.modemOrLine(homeBoxAnswered: nil), Radio())
+        case .isp, .slow: (.isp, Radio())
+        case .cantTellYet: (.undetermined(.notEnoughEvidence), Radio())
+        case .noBaseline: (.undetermined(.noHealthyBaseline), Radio())
+        case .routerSilent: (.undetermined(.routerNeverAnswered), Radio())
+        case .ispEdgeUnknown: (.undetermined(.ispEdgeUnknown), Radio())
+        case .vpn: (.undetermined(.vpn), Radio())
         case .consent, .consentRefused, .before, .sent, .waiting, .paused, .refused: nil
         }
     }
 
     public var live: CallRecord? {
-        guard let culprit else { return nil }
+        guard let drop else { return nil }
         let now = Date()
-        return record(start: now.addingTimeInterval(-600), end: nil, drops: [(self == .slow ? .degraded : .outage, culprit, now.addingTimeInterval(-40), nil)])
+        let incident = Self.incident(self == .slow ? .degraded : .outage, drop.culprit, drop.radio, from: now.addingTimeInterval(-40), to: nil)
+        return Self.record(start: now.addingTimeInterval(-600), end: nil, incidents: [incident])
     }
 
     public var finished: CallRecord? {
         guard self == .sent || self == .waiting else { return nil }
         let start = Date(timeIntervalSince1970: 1_798_570_800)
-        return record(start: start, end: start.addingTimeInterval(2820), drops: [
-            (.outage, .isp, start.addingTimeInterval(848), start.addingTimeInterval(941)),
-            (.degraded, .modemOrLine(homeBoxAnswered: true), start.addingTimeInterval(1860), start.addingTimeInterval(1965)),
+        return Self.record(start: start, end: start.addingTimeInterval(2820), incidents: [
+            Self.incident(.outage, .isp, Radio(), from: start.addingTimeInterval(848), to: start.addingTimeInterval(941)),
+            Self.incident(.degraded, .modemOrLine(homeBoxAnswered: true), Radio(), from: start.addingTimeInterval(1860), to: start.addingTimeInterval(1965)),
         ])
     }
 
-    private func record(start: Date, end: Date?, drops: [(Incident.Kind, Culprit, Date, Date?)]) -> CallRecord {
-        let path = PathMap(router: "192.168.1.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1"])
+    private static let path = PathMap(router: "192.168.1.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1"])
+
+    private static func incident(_ kind: Incident.Kind, _ culprit: Culprit, _ radio: Radio, from start: Date, to end: Date?) -> Incident {
+        let beats = (-10..<10).map { second in
+            let before = second < 0
+            let signal = before ? -50 : radio.signalDBm
+            let link: LinkReading = !before && radio.lost ? .disconnected : radio.wired ? .wired : .wifi(WiFiReading(signalDBm: signal))
+            let internet: Reply = before ? .answered(milliseconds: 20) : .silent
+            return Beat(time: start.addingTimeInterval(Double(second)), link: link, route: .direct, router: .notProbed, homeBox: .notProbed, ispEdge: .notProbed, internet: [internet])
+        }
+        return Incident(kind: kind, start: start, end: end, culprit: culprit, path: path, beats: beats, traces: [])
+    }
+
+    private static func record(start: Date, end: Date?, incidents: [Incident]) -> CallRecord {
         var record = CallWatch(app: "us.zoom.xos", start: start, path: path).record
         record.end = end
-        record.incidents = drops.map { Incident(kind: $0.0, start: $0.2, end: $0.3, culprit: $0.1, path: path, beats: [], traces: []) }
+        record.incidents = incidents
+        record.medium = .wifi
         return record
     }
 }

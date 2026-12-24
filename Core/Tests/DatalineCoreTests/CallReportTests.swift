@@ -25,6 +25,7 @@ private let contractExample = """
       "endedAt": "2026-12-29T19:15:41Z",
       "kind": "outage",
       "culprit": { "kind": "modemOrLine", "homeBoxAnswered": true, "reason": null },
+      "link": "wifi",
       "linkLost": false,
       "during": { "wifiSignalDBm": -52, "legs": [{ "leg": "router", "medianMs": 4, "lossPercent": 0 }] },
       "after": { "wifiSignalDBm": -52, "legs": [] },
@@ -143,6 +144,7 @@ private func shape(_ value: Any) -> String {
         (.modemOrLine(homeBoxAnswered: nil), #""modemOrLine","reason":null"#, "null"),
         (.isp, #""isp","reason":null"#, "null"),
         (.undetermined(.noHealthyBaseline), #""undetermined","reason":"noHealthyBaseline""#, "null"),
+        (.undetermined(.notEnoughEvidence), #""undetermined","reason":"notEnoughEvidence""#, "null"),
         (.undetermined(.routerNeverAnswered), #""undetermined","reason":"routerNeverAnswered""#, "null"),
         (.undetermined(.ispEdgeUnknown), #""undetermined","reason":"ispEdgeUnknown""#, "null"),
         (.undetermined(.vpn), #""undetermined","reason":"vpn""#, "null"),
@@ -213,6 +215,18 @@ private func shape(_ value: Any) -> String {
         return notes.annotate(watch.record)
     }
 
+    @Test func eachIncidentCarriesItsOwnConnection() throws {
+        func links(_ record: CallRecord) throws -> [String?] {
+            try #require(try report(record)["incidents"] as? [[String: Any]]).map { $0["link"] as? String }
+        }
+        let moved = call([healthy(cable), healthy(wifi), Phase(link: wifi, internet: nil, seconds: 20)])
+        #expect(try report(moved)["link"] as? String == "wired")
+        #expect(try links(moved) == ["wifi"])
+        let never = call([gone(seconds: 20)])
+        #expect(try links(never) == [nil])
+        #expect(try #require(try report(never)["incidents"] as? [[String: Any]]).first?["link"] is NSNull)
+    }
+
     private func sent(_ record: CallRecord) throws -> [(kind: String, culprit: String, linkLost: Bool?)] {
         try #require(try report(record)["incidents"] as? [[String: Any]]).map {
             ($0["kind"] as? String ?? "", ($0["culprit"] as? [String: Any])?["kind"] as? String ?? "", $0["linkLost"] as? Bool)
@@ -242,7 +256,7 @@ private func shape(_ value: Any) -> String {
     }
 
     @Test func repeatedShortDisconnectsAreLostLinksAndSlownessWithABlipIsNot() throws {
-        let blips = Array(repeating: [healthy(wifi, seconds: 9), gone(seconds: 1)], count: 4).flatMap(\.self)
+        let blips = Array(repeating: [healthy(wifi, seconds: 7), gone(seconds: 1)], count: 7).flatMap(\.self)
         let repeated = try sent(call([healthy(wifi, seconds: 40)] + blips + [healthy(wifi, seconds: 90)]))
         #expect(repeated.map(\.kind) == ["degraded"])
         #expect(repeated.map(\.linkLost) == [true])
