@@ -14,12 +14,11 @@ struct Situation: Sendable, CustomTestStringConvertible {
     enum Answer: Sendable {
         case named(Set<String>, atLeast: Double)
         case nothing(atLeast: Double)
-        case whateverIsHonest
     }
 
     var name: String
     var path = Situation.plainPath
-    var answer = Answer.whateverIsHonest
+    var answer: Answer
     var plan: @Sendable (inout SeededGenerator) -> Plan
 
     var testDescription: String { name }

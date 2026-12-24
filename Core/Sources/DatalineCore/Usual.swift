@@ -21,20 +21,19 @@ struct Usual: Sendable {
 
     private var delays: [Leg: [Double?]] = [:]
     private var tallies: [Trouble: [Leg: BadCount]] = [:]
-    private(set) var internet = BadCount()
     private var ownTallies: [Trouble: [Leg: BadCount]] = [:]
     private var longestSilences: [Leg: Int] = [:]
     private(set) var radio: Radio?
 
     init(_ beats: [Beat], orDelaysFrom window: [Beat]) {
-        let timed = beats.count < Evidence.fewestUsualReplies ? beats + window : beats
+        let timed = beats.count < Evidence.fewestUsualReplies ? beats + window : beats.suffix(CallWatch.windowBeats)
         for leg in Leg.allCases {
             let targets = timed.map { $0.replies(of: leg).count }.max() ?? 0
             delays[leg] = (0..<targets).map { target in
                 timed.compactMap { beat in
                     let replies = beat.replies(of: leg)
                     return replies.indices.contains(target) ? replies[target].milliseconds : nil
-                }.quantile(0.25)
+                }.quantile(0.5)
             }
         }
         for trouble in Trouble.allCases {
@@ -52,7 +51,6 @@ struct Usual: Sendable {
                 }
             }
         }
-        for beat in beats { for isBad in internetBad(in: beat) { internet.add(bad: isBad) } }
         radio = beats.count < Evidence.fewestUsualReplies ? nil : Radio(beats.compactMap(\.link.reading))
     }
 
@@ -80,14 +78,18 @@ struct Usual: Sendable {
             case (_, .notProbed), (.slow, .silent): nil
             case (.lost, _): reply == .silent
             case (.slow, .answered(let milliseconds)):
-                extraDelay(milliseconds, leg, target) > limit || (leg == .internet && milliseconds > CallGrade.poorLatencyMs)
+                extraDelay(milliseconds, leg, target) > limit
             }
         }
     }
 
     func internetBad(in beat: Beat) -> [Bool] {
-        zip(bad(.lost, .internet, in: beat), bad(.slow, .internet, in: beat)).compactMap { lost, slow in
-            lost.map { $0 || slow == true }
+        zip(beat.internet, bad(.slow, .internet, in: beat)).compactMap { reply, slow in
+            switch reply {
+            case .notProbed: nil
+            case .silent: true
+            case .answered(let milliseconds): slow == true || milliseconds > CallGrade.poorLatencyMs
+            }
         }
     }
 
@@ -123,6 +125,10 @@ extension Usual.Radio {
         if fall >= Self.signalFallDB || (signalDBm < Self.weakSignalDBm && fall >= Self.weakSignalFallDB) { return true }
         guard let noiseDBm, let usualNoise = usual.noiseDBm else { return false }
         return noiseDBm - usualNoise >= Self.noiseRiseDB
+    }
+
+    func isSteady(comparedWith usual: Self) -> Bool {
+        signalDBm >= Self.weakSignalDBm && !changed(from: usual)
     }
 
     func isPoor(comparedWith usual: Self?) -> Bool {

@@ -160,7 +160,9 @@ public actor CallMonitor {
     private func linkReading() -> LinkReading {
         let physical = interfaces.currentPath.availableInterfaces.first { [.wifi, .wiredEthernet].contains($0.type) }
         if physical?.type == .wiredEthernet { return .wired }
-        guard let wifi = CWWiFiClient.shared().interface(), wifi.powerOn(), wifi.rssiValue() != 0 else { return .disconnected }
+        guard let wifi = CWWiFiClient.shared().interface() else { return .disconnected }
+        guard wifi.powerOn() else { return .off }
+        guard wifi.rssiValue() != 0 else { return .disconnected }
         return .wifi(WiFiReading(
             signalDBm: wifi.rssiValue(),
             noiseDBm: wifi.noiseMeasurement(),

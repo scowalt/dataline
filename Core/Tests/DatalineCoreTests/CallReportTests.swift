@@ -246,7 +246,7 @@ private func shape(_ value: Any) -> String {
     @Test func aRouterThatGoesQuietWhileConnectedIsNotALostLink() throws {
         let quiet = Phase(link: wifi, internet: nil, router: nil, seconds: 20)
         let found = try sent(call([healthy(wifi), quiet, healthy(wifi)]))
-        #expect(found.map(\.culprit) == ["router"])
+        #expect(found.map(\.culprit) == ["wifiOrRouter"])
         #expect(found.map(\.linkLost) == [false])
     }
 

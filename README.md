@@ -27,9 +27,11 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 
 On a Mac that has been linked, dataline watches Zoom calls, says on screen how to get back on the call when the connection drops, and sends a report of each call to the person who sent the link. An unlinked dataline records and sends nothing. iPhone has none of this.
 
-While a Zoom process uses the microphone, dataline pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8 once a second. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs at least 5 bad seconds in the last 60, clearly more than this call usually has.
+A call starts when a Zoom process uses the microphone, or has played sound for 20 seconds without a break, for someone who joins muted. It ends 15 seconds after Zoom stops using both. Each change of Zoom's microphone and speaker use is logged under the `calls` category, as on or off and nothing else.
 
-The failed part is the first one past everything that still works. Each part is compared with how it behaved while this call was healthy, so a provider machine that always ignores half its pings is not a failure:
+During a call, dataline pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8 once a second. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs the last 60 seconds to be poor for calls by the limits above, with at least 5 lost seconds, or 5 that took over 300 ms or jumped by more than 50 ms, and clearly more of them than this call usually has. A delay that rises and stays within those limits is never a drop. A spell ends when the last 60 seconds are no longer poor.
+
+The failed part is the first one past everything that still works. Each part is compared with how it behaved while this call was healthy, so a provider machine that always ignores half its pings is not a failure. Usual delays come from the last healthy minute, so a lasting change becomes the new usual:
 
 | The part | Counts as |
 | --- | --- |
@@ -42,12 +44,12 @@ The failed part is the first one past everything that still works. Each part is 
 When everything from the router outward fails:
 
 - Wi‑Fi, if the signal fell (15 dB, or 8 dB to below -75 dBm), the noise rose 10 dB, or the router still answers some pings while the link rate is at a quarter of its usual value. If the call was never healthy, a signal below -75 dBm is enough while the router still answers some pings.
-- The router, if it said nothing for 12 seconds, the Mac was still joined for the first 6, and the minute before was clean. On a cable, always the router.
-- Otherwise Wi‑Fi or router.
+- The router, if the Wi‑Fi network itself went away: the Mac lost it with a steady signal above -75 dBm and a clean minute before, and stayed without it for 30 seconds while its Wi‑Fi was on. Turning Wi‑Fi off, rejoining or moving to another network ends that proof. On a cable, always the router.
+- Otherwise Wi‑Fi or router. A router that goes silent while the Mac stays joined looks the same as a stalled Wi‑Fi.
 
-If the Wi‑Fi connection drops after an outage was named, the name stays. If it drops first, the answer is Wi‑Fi when the radio had changed as above, and Wi‑Fi or router when it hadn't, since a router that loses power takes the Wi‑Fi with it. After the Mac wakes, an outage can't start until the internet has answered once or 30 seconds have passed.
+If the Wi‑Fi connection drops after an outage was named, the name stays. If it drops first, the answer is Wi‑Fi when the radio had changed as above, and otherwise Wi‑Fi or router until those 30 seconds pass. After the Mac wakes, an outage can't start until the internet has answered once or 30 seconds have passed.
 
-The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part, 200 seeded calls for each situation. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
+The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part and that the right answer is given often enough, 200 seeded calls for each situation. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
 
 ### Linking
 

@@ -34,6 +34,7 @@ struct SeededGenerator: RandomNumberGenerator {
 struct Segment {
     var lossOfWholeSeconds = 0.0
     var lossOfEachPing = 0.0
+    var addedMs = 0.0
     var queueMs = 0.0
     var queueOfEachPingMs = 0.0
 
@@ -58,6 +59,7 @@ struct Home {
     var edgeReplies = Responder()
 
     var joined = true
+    var wifiIsOn = true
     var wired = false
     var signal = -50.0
     var noise = -92.0
@@ -77,8 +79,8 @@ struct Home {
         let queues = hops.map { $0.queueMs > 0 ? random.between(0...(2 * $0.queueMs)) : 0 }
 
         func ping(through count: Int, usualMs: Double, jitterMs: Double, responder: Responder = Responder()) -> Reply {
-            guard joined, !wholeSecondLost, reachable.prefix(count).allSatisfy(\.self) else { return .silent }
-            var delay = usualMs + random.between(0...(2 * jitterMs)) + queues.prefix(count).reduce(0, +)
+            guard joined, wifiIsOn, !wholeSecondLost, reachable.prefix(count).allSatisfy(\.self) else { return .silent }
+            var delay = usualMs + random.between(0...(2 * jitterMs)) + queues.prefix(count).reduce(0, +) + hops.prefix(count).reduce(0) { $0 + $1.addedMs }
             var lost = random.happens(strayLossOfEachPing) || (responder.answers < 1 && !random.happens(responder.answers))
             for hop in hops.prefix(count) {
                 lost = lost || random.happens(hop.lossOfEachPing)
@@ -88,7 +90,7 @@ struct Home {
             return lost || delay > Self.timeoutMs ? .silent : .answered(milliseconds: delay)
         }
 
-        let link: LinkReading = !joined ? .disconnected : wired ? .wired : .wifi(WiFiReading(
+        let link: LinkReading = !wifiIsOn && !wired ? .off : !joined ? .disconnected : wired ? .wired : .wifi(WiFiReading(
             signalDBm: Int(signal + random.between(-3.0...3.0)),
             noiseDBm: Int(noise + random.between(-2.0...2.0)),
             linkRateMbps: linkRate * random.between(0.6...1.0),

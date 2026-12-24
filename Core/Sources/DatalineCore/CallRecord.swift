@@ -64,7 +64,7 @@ public struct CallNotes: Sendable {
         switch beat.link {
         case .wifi: medium = .wifi
         case .wired: medium = .wired
-        case .disconnected: break
+        case .disconnected, .off: break
         }
     }
 

@@ -10,7 +10,7 @@ public struct CallWatch: Sendable {
     static let historySeconds = Double(windowBeats) + leadInSeconds
     static let gapSeconds = 5.0
     static let wakingSeconds = 30.0
-    static let healthyBeats = 900
+    static let healthyBeats = 600
 
     private enum Open: Sendable {
         case outage(Outage)
@@ -32,17 +32,15 @@ public struct CallWatch: Sendable {
     private var open: Open?
     private var wokeAt: Date?
     private var history: [Beat] = []
-    private var healthy: [Beat] = []
-    private var usual: Usual?
-    private var beatsSinceUsual = 0
-    private var window: [Beat] = []
-    private var suspects: [Date] = []
+    private var grader = SecondGrader()
+    private var healthy: [GradedBeat] = []
+    private var window: [GradedBeat] = []
+    private var badSeconds: [Date] = []
     private var silentStreak: [Beat] = []
     private var poorStreak = 0
     private var onCable = false
     private var internetHasAnswered = false
     private var incidentBeganBeforeAnyAnswer = false
-    private var quickestInternetMs = Double.infinity
     private var samples: [Target: [Double?]] = [:]
 
     public init(app: String, start: Date, path: PathMap) {
@@ -94,8 +92,12 @@ public struct CallWatch: Sendable {
                 leg == .internet || newPath.address(of: leg, target: 0) == path.address(of: leg, target: 0)
             })
         } else {
+            if case .outage(var outage) = open {
+                outage.moveToAnotherNetwork()
+                open = .outage(outage)
+            }
             healthy = []
-            usual = nil
+            grader = SecondGrader()
             forgetWindow()
         }
         path = updated
@@ -116,7 +118,6 @@ public struct CallWatch: Sendable {
         if !beat.internetSilent { internetHasAnswered = true }
         if case .outage = open { return }
         guard !beat.internetSilent else { return }
-        quickestInternetMs = min(quickestInternetMs, beat.slowestInternetMs)
         onCable = beat.link == .wired
         for leg in Leg.allCases where beat.replies(of: leg).contains(where: { $0.milliseconds != nil }) {
             path.answeredWhileHealthy.insert(leg)
@@ -138,14 +139,16 @@ public struct CallWatch: Sendable {
         }
     }
 
-    private mutating func learn(_ beats: [Beat]) {
-        healthy += beats.filter { !$0.internetSilent && $0.link != .disconnected }
-        if healthy.count >= 2 * Self.healthyBeats { healthy.removeFirst(healthy.count - Self.healthyBeats) }
+    private mutating func learn(_ beats: [GradedBeat]) {
+        healthy += beats.filter { !$0.beat.internetSilent && $0.beat.link.isJoined }
+        if healthy.count >= Self.healthyBeats + Self.windowBeats { healthy.removeFirst(healthy.count - Self.healthyBeats) }
     }
+
+    private var usual: Usual { Usual(healthy.map(\.beat), orDelaysFrom: window.map(\.beat)) }
 
     private mutating func forgetWindow() {
         window = []
-        suspects = []
+        badSeconds = []
         poorStreak = 0
     }
 
@@ -156,6 +159,7 @@ public struct CallWatch: Sendable {
         case nil: learn(window)
         }
         history = []
+        grader = SecondGrader()
         forgetWindow()
         silentStreak = []
     }
@@ -191,9 +195,9 @@ public struct CallWatch: Sendable {
         if case .degraded(let degradation) = open {
             retire(degradation, before: began)
         } else {
-            learn(window.filter { $0.time < began })
+            learn(window.filter { $0.beat.time < began })
         }
-        var outage = Outage(usual: Usual(healthy, orDelaysFrom: window), before: lead, duringTrouble: interrupted, onCable: onCable)
+        var outage = Outage(usual: usual, before: lead, duringTrouble: interrupted, onCable: onCable)
         for beat in silentStreak { outage.add(beat) }
         openIncident(.outage, start: began, culprit: outage.culprit)
         open = .outage(outage)
@@ -227,47 +231,47 @@ public struct CallWatch: Sendable {
     }
 
     private mutating func grade(_ beat: Beat) {
-        window.append(beat)
-        beatsSinceUsual += 1
-        if beat.slowestInternetMs > min(quickestInternetMs + CallGrade.poorJitterMs, CallGrade.poorLatencyMs) { suspects.append(beat.time) }
+        let graded = grader.grade(beat)
+        window.append(graded)
+        if graded.isBad { badSeconds.append(beat.time) }
         if window.count > Self.windowBeats {
             let oldest = window.removeFirst()
-            if suspects.first == oldest.time { suspects.removeFirst() }
+            if badSeconds.first == oldest.beat.time { badSeconds.removeFirst() }
             if open == nil { learn([oldest]) }
         }
         if case .degraded(let degradation) = open {
-            continueDegradation(degradation, with: beat)
+            continueDegradation(degradation, with: graded)
             return
         }
-        guard window.count >= Self.fewestBeatsToGrade, suspects.count >= Evidence.fewestBadReplies, Self.internetIsPoor(window) else {
-            poorStreak = 0
-            return
-        }
-        if usual == nil || beatsSinceUsual >= (healthy.count < Evidence.fewestUsualReplies ? Self.poorBeatsToOpen : Self.windowBeats) {
-            usual = Usual(healthy, orDelaysFrom: window)
-            beatsSinceUsual = 0
-        }
-        guard let usual, let problems = Problems(window.map { GradedBeat($0, usual: usual) }), problems.areWorse(than: usual) else {
+        guard window.count >= Self.fewestBeatsToGrade, badSeconds.count >= Evidence.fewestBadReplies,
+              let poor = PoorSpell(window, accepting: isMoreThanUsual) else {
             poorStreak = 0
             return
         }
         poorStreak += 1
         guard poorStreak >= Self.poorBeatsToOpen, !beat.internetSilent else { return }
 
-        learn(window.filter { $0.time < problems.first })
-        var degradation = Degradation(usual: Usual(healthy, orDelaysFrom: window), before: history.filter { $0.time < problems.first }, end: problems.last, onCable: onCable)
-        for beat in window where beat.time >= problems.first { degradation.add(beat) }
+        learn(window.filter { $0.beat.time < poor.first })
+        var degradation = Degradation(usual: usual, before: history.filter { $0.time < poor.first }, poor: poor, onCable: onCable)
+        for graded in window where graded.beat.time >= poor.first { degradation.add(graded) }
         degradation.judge()
-        openIncident(.degraded, start: problems.first, culprit: degradation.culprit)
+        openIncident(.degraded, start: poor.first, culprit: degradation.culprit)
         open = .degraded(degradation)
     }
 
-    private mutating func continueDegradation(_ degradation: Degradation, with beat: Beat) {
+    private func isMoreThanUsual(_ trouble: Usual.Trouble, _ now: BadCount) -> Bool {
+        var usually = BadCount()
+        for graded in healthy { for isBad in graded.bad(trouble) { usually.add(bad: isBad) } }
+        return usually.total < now.total || now.isWorse(than: usually, chance: Evidence.chanceToCallInternetBad)
+    }
+
+    private mutating func continueDegradation(_ degradation: Degradation, with graded: GradedBeat) {
         var degradation = degradation
-        if incidents[incidents.count - 1].path.router == path.router { degradation.addAndJudge(beat) }
+        let poor = badSeconds.count >= Evidence.fewestBadReplies ? PoorSpell(window) : nil
+        if incidents[incidents.count - 1].path.router == path.router { degradation.addAndJudge(graded, poor: poor) }
         incidents[incidents.count - 1].culprit = named(degradation.culprit)
-        if let last = degradation.lastProblem {
-            degradation.end = max(last, degradation.end)
+        if let poor {
+            degradation.end = max(poor.last, degradation.end)
             degradation.quietBeats = 0
         } else {
             degradation.quietBeats += 1
@@ -276,16 +280,6 @@ public struct CallWatch: Sendable {
             close(at: degradation.end)
         } else {
             open = .degraded(degradation)
-        }
-    }
-
-    static func internetIsPoor(_ beats: [Beat]) -> Bool {
-        let targets = beats.map(\.internet.count).max() ?? 0
-        return targets > 0 && (0..<targets).allSatisfy { target in
-            let column = beats.compactMap { beat in
-                beat.internet.indices.contains(target) && beat.internet[target] != .notProbed ? Optional.some(beat.internet[target].milliseconds) : nil
-            }
-            return column.isEmpty || LatencyStats(samples: column).map { CallGrade($0) == .poor } ?? true
         }
     }
 }

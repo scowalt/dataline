@@ -24,10 +24,12 @@ struct Evidence: Sendable {
     private static let chanceToDoubt = 0.05
     private static let chanceToDoubtNearerLeg = 0.01
     private static let chanceToClearNearerLegs = 0.000001
+    private static let shareAlreadyThere = 0.25
     private static let radioBeats = 60
 
     let usual: Usual
     let kind: Incident.Kind
+    var troubles: Set<Usual.Trouble>
     private var ownBefore: [Usual.Trouble: [Leg: BadCount]] = [:]
     private var counts: [Usual.Trouble: Counts] = [:]
     private var badReadings: [WiFiReading] = []
@@ -38,10 +40,15 @@ struct Evidence: Sendable {
     private var homeBoxSilence = 0
     private var homeBoxWentQuiet = false
 
-    init(_ kind: Incident.Kind, usual: Usual, before lead: [Beat]) {
+    init(_ kind: Incident.Kind, troubles: Set<Usual.Trouble>, usual: Usual, before lead: [Beat]) {
         self.kind = kind
+        self.troubles = troubles
         self.usual = usual
-        for beat in lead where beat.link != .disconnected {
+        let lead = lead.filter(\.link.isJoined)
+        if kind == .degraded {
+            for trouble in Usual.Trouble.allCases where !Self.wasAlreadyThere(trouble, in: lead, usual: usual) { self.troubles.insert(trouble) }
+        }
+        for beat in lead {
             for trouble in Usual.Trouble.allCases {
                 for leg in Leg.beforeInternet {
                     if let bad = usual.badOnItsOwn(trouble, leg, in: beat) {
@@ -52,7 +59,12 @@ struct Evidence: Sendable {
         }
     }
 
-    mutating func add(_ beat: Beat) {
+    private static func wasAlreadyThere(_ trouble: Usual.Trouble, in lead: [Beat], usual: Usual) -> Bool {
+        let bad = lead.count { usual.bad(trouble, .internet, in: $0).contains(true) }
+        return Double(bad) > shareAlreadyThere * Double(lead.count)
+    }
+
+    mutating func add(_ beat: Beat, isWhollyBad: Bool) {
         beats += 1
         if beat.route == .vpn { throughVPN = true }
         if beat.router.milliseconds != nil { routerAnswered = true }
@@ -83,7 +95,7 @@ struct Evidence: Sendable {
             }
             counts[trouble] = count
         }
-        if usual.internetBad(in: beat).allSatisfy(\.self) { wholeBadBeats += 1 }
+        if isWhollyBad { wholeBadBeats += 1 }
         guard internetBad else { return }
         if let reading = beat.link.reading {
             badReadings.append(reading)
@@ -102,7 +114,7 @@ struct Evidence: Sendable {
 
     func standing(_ leg: Leg) -> Standing {
         guard usual.answered(leg) || answersNow(leg) else { return .neverAnswered }
-        let views = troubles.map { standing(leg, $0) }
+        let views = judgedTroubles.map { standing(leg, $0) }
         let working = views.contains(.working)
         let failing = views.contains(.failing)
         return working == failing ? .undecided : working ? .working : .failing
@@ -113,7 +125,7 @@ struct Evidence: Sendable {
     }
 
     private func isWorkingBeyondDoubt(_ leg: Leg) -> Bool {
-        standing(leg) == .working && troubles.contains { trouble in
+        standing(leg) == .working && judgedTroubles.contains { trouble in
             !sharesTrouble(leg, trouble, exceptAtChance: Self.chanceToClearNearerLegs)
         }
     }
@@ -126,7 +138,7 @@ struct Evidence: Sendable {
     }
 
     private func hasTroubleOfItsOwn(_ leg: Leg) -> Bool {
-        troubles.contains { trouble in
+        judgedTroubles.contains { trouble in
             standing(leg, trouble) == .failing || isErratic(leg, trouble)
                 || (counts[trouble]?.whileInternetBad[leg] ?? BadCount()).isWorse(than: usual.tally(trouble, leg), chance: Self.chanceToDoubtNearerLeg)
         }
@@ -134,7 +146,7 @@ struct Evidence: Sendable {
 
     private func isErratic(_ leg: Leg, _ trouble: Usual.Trouble) -> Bool {
         let isKnown = usual.tally(trouble, leg).total >= Self.fewestUsualReplies
-        let usually = isKnown ? usual.ownTally(trouble, leg) : BadCount(bad: 0, total: Self.fewestUsualReplies)
+        let usually = isKnown ? usual.ownTally(trouble, leg) : BadCount(bad: 0, total: kind == .outage ? Self.fewestUsualReplies : CallWatch.windowBeats)
         return [ownBefore[trouble]?[leg], counts[trouble]?.onItsOwn[leg]].compactMap(\.self).contains { own in
             own.isWorse(than: usually, chance: Self.chanceToDoubt)
         }
@@ -146,12 +158,12 @@ struct Evidence: Sendable {
         return seen.bad < seen.total
     }
 
-    private var troubles: [Usual.Trouble] {
+    private var judgedTroubles: [Usual.Trouble] {
         switch kind {
         case .outage:
-            [.lost]
+            Array(troubles)
         case .degraded:
-            Usual.Trouble.allCases.filter { (trouble: Usual.Trouble) -> Bool in
+            troubles.filter { (trouble: Usual.Trouble) -> Bool in
                 guard let count = counts[trouble], let fewest = count.targets.values.min(), fewest >= Self.fewestBadReplies,
                       Double(count.internet.bad) * 100 > CallGrade.poorLossPercent * Double(count.internet.total) else { return false }
                 return usual.tally(trouble, .internet).total < Self.fewestUsualReplies

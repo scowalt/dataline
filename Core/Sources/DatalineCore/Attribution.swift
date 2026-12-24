@@ -1,5 +1,5 @@
 extension Culprit {
-    static func judge(_ evidence: Evidence, onCable: Bool, routerIsGone: Bool = false) -> Culprit {
+    static func judge(_ evidence: Evidence, onCable: Bool) -> Culprit {
         if evidence.kind == .outage, !evidence.usual.answered(.internet) { return .undetermined(.notEnoughEvidence) }
         let router = evidence.standing(.router)
         let homeBox = evidence.standing(.homeBox)
@@ -7,7 +7,7 @@ extension Culprit {
 
         guard [router, homeBox, ispEdge].contains(.working) else {
             switch router {
-            case .failing: return atRouter(evidence, onCable: onCable, routerIsGone: routerIsGone)
+            case .failing: return atRouter(evidence, onCable: onCable)
             case .neverAnswered where evidence.usual.answered(.internet): return .undetermined(.routerNeverAnswered)
             case .neverAnswered, .undecided, .working: return .undetermined(.notEnoughEvidence)
             }
@@ -30,10 +30,10 @@ extension Culprit {
         return now.changed(from: then) ? .wifi : .wifiOrRouter
     }
 
-    private static func atRouter(_ evidence: Evidence, onCable: Bool, routerIsGone: Bool) -> Culprit {
+    private static func atRouter(_ evidence: Evidence, onCable: Bool) -> Culprit {
         if onCable { return .router }
         if evidence.radioChanged || (evidence.routerAnswered && evidence.radioIsPoor) { return .wifi }
-        return routerIsGone ? .router : .wifiOrRouter
+        return .wifiOrRouter
     }
 
     var isSettled: Bool {

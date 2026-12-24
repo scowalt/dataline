@@ -27,8 +27,6 @@ import Testing
             #expect(tallied.share { labels.contains($0.main?.label ?? "") } >= least)
         case .nothing(let least):
             #expect(tallied.share(\.found.isEmpty) >= least)
-        case .whateverIsHonest:
-            break
         }
     }
 
