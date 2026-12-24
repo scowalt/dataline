@@ -40,6 +40,8 @@ public struct CallWatch: Sendable {
     private var silentStreak: [Beat] = []
     private var poorStreak = 0
     private var onCable = false
+    private var internetHasAnswered = false
+    private var incidentBeganBeforeAnyAnswer = false
     private var quickestInternetMs = Double.infinity
     private var samples: [Target: [Double?]] = [:]
 
@@ -111,6 +113,7 @@ public struct CallWatch: Sendable {
                 samples[Target(leg: leg, index: index), default: []].append(reply.milliseconds)
             }
         }
+        if !beat.internetSilent { internetHasAnswered = true }
         if case .outage = open { return }
         guard !beat.internetSilent else { return }
         quickestInternetMs = min(quickestInternetMs, beat.slowestInternetMs)
@@ -165,15 +168,20 @@ public struct CallWatch: Sendable {
     }
 
     private mutating func openIncident(_ kind: Incident.Kind, start: Date, culprit: Culprit) {
+        incidentBeganBeforeAnyAnswer = !internetHasAnswered
         incidents.append(Incident(
             kind: kind,
             start: start,
             end: nil,
-            culprit: culprit,
+            culprit: named(culprit),
             path: path,
             beats: history.filter { start.timeIntervalSince($0.time) <= Self.leadInSeconds },
             traces: []
         ))
+    }
+
+    private func named(_ culprit: Culprit) -> Culprit {
+        culprit == .undetermined(.notEnoughEvidence) && incidentBeganBeforeAnyAnswer ? .undetermined(.noHealthyBaseline) : culprit
     }
 
     private mutating func openOutage() {
@@ -207,7 +215,7 @@ public struct CallWatch: Sendable {
         if beat.internetSilent {
             outage.relapse()
             if incidents[incidents.count - 1].path.router == path.router { outage.add(beat) }
-            incidents[incidents.count - 1].culprit = outage.culprit
+            incidents[incidents.count - 1].culprit = named(outage.culprit)
         } else {
             outage.recover(with: beat, onSameNetwork: incidents[incidents.count - 1].path.router == path.router)
         }
@@ -257,7 +265,7 @@ public struct CallWatch: Sendable {
     private mutating func continueDegradation(_ degradation: Degradation, with beat: Beat) {
         var degradation = degradation
         if incidents[incidents.count - 1].path.router == path.router { degradation.addAndJudge(beat) }
-        incidents[incidents.count - 1].culprit = degradation.culprit
+        incidents[incidents.count - 1].culprit = named(degradation.culprit)
         if let last = degradation.lastProblem {
             degradation.end = max(last, degradation.end)
             degradation.quietBeats = 0

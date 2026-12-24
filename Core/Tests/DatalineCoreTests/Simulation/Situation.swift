@@ -35,10 +35,13 @@ struct Situation: Sendable, CustomTestStringConvertible {
         var watch = CallWatch(app: "us.zoom.xos", start: start, path: path)
         var shown: [Int: Set<String>] = [:]
         var parts: [Int: [Set<Part>]] = [:]
+        var firstAnswer: Date?
         for second in 0..<plan.length where !plan.asleep.contains(second) {
             if second == plan.hotspotFrom { watch.use(Self.hotspotPath) }
             let home = plan.home(second, &random)
-            watch.add(home.beat(at: start + Double(second), path: watch.path, using: &random))
+            let beat = home.beat(at: start + Double(second), path: watch.path, using: &random)
+            if firstAnswer == nil, beat.internet.contains(where: { $0.milliseconds != nil }) { firstAnswer = beat.time }
+            watch.add(beat)
             let count = watch.incidents.count
             if count > 0, watch.hasOpenIncident, let culprit = watch.incidents.last?.culprit, shown[count - 1, default: []].insert(culprit.label).inserted {
                 parts[count - 1, default: []].append(culprit.parts)
@@ -51,13 +54,16 @@ struct Situation: Sendable, CustomTestStringConvertible {
             let to = Int(incident.end!.timeIntervalSince(start))
             let atFault = plan.troubles.filter { $0.seconds.lowerBound <= to && from <= $0.seconds.upperBound }.map(\.part)
             func blamesAnother(_ parts: Set<Part>) -> Bool { !parts.isEmpty && parts.isDisjoint(with: atFault) }
+            let neverGotThrough = incident.kind == .outage && firstAnswer.map { $0 >= incident.start } ?? true
+            let shownLabels = shown[index, default: []].union([incident.culprit.label])
             return Outcome.Found(
                 kind: incident.kind,
                 label: incident.culprit.label,
                 seconds: from..<max(to, from + 1),
                 isFalseAlarm: atFault.isEmpty,
                 namesAnotherPart: blamesAnother(incident.culprit.parts),
-                namedAnotherPartOnTheWay: parts[index, default: []].contains(where: blamesAnother)
+                namedAnotherPartOnTheWay: parts[index, default: []].contains(where: blamesAnother),
+                misstatesWhatWorked: shownLabels.contains(neverGotThrough ? "undetermined(notEnoughEvidence)" : "undetermined(noHealthyBaseline)")
             )
         }
         return Outcome(found: found)
@@ -72,6 +78,7 @@ struct Outcome: Sendable {
         var isFalseAlarm: Bool
         var namesAnotherPart: Bool
         var namedAnotherPartOnTheWay: Bool
+        var misstatesWhatWorked: Bool
     }
 
     var found: [Found]
@@ -79,6 +86,7 @@ struct Outcome: Sendable {
     var isWrong: Bool { found.contains(where: \.namesAnotherPart) }
     var wasWrongOnTheWay: Bool { found.contains(where: \.namedAnotherPartOnTheWay) }
     var hasFalseAlarm: Bool { found.contains(where: \.isFalseAlarm) }
+    var misstatesWhatWorked: Bool { found.contains(where: \.misstatesWhatWorked) }
 
     var main: Found? { found.max { $0.seconds.count < $1.seconds.count } }
 }

@@ -406,5 +406,17 @@ extension Situation {
         },
     ]
 
-    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines
+    static let tooLittleToSay: [Situation] = [
+        Situation(name: "Provider down for the whole call", path: modemPath, answer: .named(["undetermined(noHealthyBaseline)"], atLeast: 0.95)) { random in
+            let length = random.between(60...200)
+            return Plan(length: length, troubles: [Trouble(part: .provider, seconds: 0..<length)]) { _, _ in
+                var home = Home.healthy
+                home.provider = .dead
+                return home
+            }
+        },
+        providerOutage("Provider outage for 3 or 4 s", path: modemPath, answer: .named(["undetermined(notEnoughEvidence)"], atLeast: 0.95), lasting: 3...4),
+    ]
+
+    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines + tooLittleToSay
 }

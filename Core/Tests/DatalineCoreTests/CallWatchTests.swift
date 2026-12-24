@@ -183,19 +183,51 @@ private func expectOutage(_ found: [Incident], _ culprit: Culprit, sourceLocatio
         #expect(script.finish().map(\.culprit) == [.wifiOrRouter])
     }
 
+    @Test func onlyACallThatNeverGotThroughSaysSo() {
+        var never = Script()
+        never.play(Line.healthy.silent(from: .internet), 20)
+        #expect(never.finish().map(\.culprit) == [.undetermined(.noHealthyBaseline)])
+
+        var once = Script()
+        once.play(.healthy, 1)
+        once.play(Line.healthy.silent(from: .internet), 4)
+        #expect(once.watch.incidents.map(\.culprit) == [.undetermined(.notEnoughEvidence)])
+
+        var lateStart = Script()
+        lateStart.play(Line.healthy.silent(from: .internet), 20)
+        lateStart.play(.healthy, 30)
+        lateStart.play(Line.healthy.silent(from: .internet), 4)
+        #expect(lateStart.finish().map(\.culprit) == [.undetermined(.noHealthyBaseline), .undetermined(.notEnoughEvidence)])
+
+        var dropsAgainAtOnce = Script()
+        dropsAgainAtOnce.play(Line.healthy.silent(from: .internet), 20)
+        dropsAgainAtOnce.play(.healthy, 5)
+        dropsAgainAtOnce.play(Line.healthy.silent(from: .internet), 4)
+        #expect(dropsAgainAtOnce.finish().map(\.culprit) == [.undetermined(.noHealthyBaseline), .undetermined(.notEnoughEvidence)])
+    }
+
+    @Test func aDropAfterMovingToAnotherNetworkIsNotACallThatNeverGotThrough() {
+        let hotspot = PathMap(router: "172.20.10.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1", "8.8.8.8"])
+        var script = Script()
+        script.play(.healthy, 30)
+        script.watch.use(hotspot)
+        script.play(Line.healthy.silent(from: .internet), 4)
+        #expect(script.finish().map(\.culprit) == [.undetermined(.notEnoughEvidence)])
+    }
+
     @Test func disconnectBeforeTheOutageCouldBeJudgedDoesNotGuess() {
         var script = Script()
         script.play(.healthy, 30)
         script.play(Line.healthy.silent(from: .ispEdge), 3)
         script.play(gone, 100)
-        #expect(script.finish().map(\.culprit) == [.undetermined(.noHealthyBaseline)])
+        #expect(script.finish().map(\.culprit) == [.undetermined(.notEnoughEvidence)])
     }
 
     @Test func outageIsNamedAfterFiveSeconds() {
         var script = Script()
         script.play(.healthy, 30)
         script.play(Line.healthy.silent(from: .internet), 4)
-        #expect(script.watch.incidents.map(\.culprit) == [.undetermined(.noHealthyBaseline)])
+        #expect(script.watch.incidents.map(\.culprit) == [.undetermined(.notEnoughEvidence)])
         script.play(Line.healthy.silent(from: .internet), 1)
         #expect(script.watch.incidents.map(\.culprit) == [.isp])
     }

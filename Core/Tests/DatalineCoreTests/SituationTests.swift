@@ -21,6 +21,7 @@ import Testing
 
         #expect(outcomes.indices.filter { outcomes[$0].isWrong } == [])
         #expect(outcomes.indices.filter { outcomes[$0].wasWrongOnTheWay } == [])
+        #expect(outcomes.indices.filter { outcomes[$0].misstatesWhatWorked } == [])
         switch situation.answer {
         case .named(let labels, let least):
             #expect(tallied.share { labels.contains($0.main?.label ?? "") } >= least)

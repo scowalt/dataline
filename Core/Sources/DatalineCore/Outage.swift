@@ -12,7 +12,7 @@ struct Outage: Sendable {
 
     private(set) var recoveringSince: Date?
     private(set) var recoveredBeats = 0
-    private(set) var culprit = Culprit.undetermined(.noHealthyBaseline)
+    private(set) var culprit = Culprit.undetermined(.notEnoughEvidence)
 
     private let onCable: Bool
     private var isUnbroken: Bool

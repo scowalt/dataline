@@ -3,6 +3,7 @@ import Foundation
 public enum Culprit: Sendable, Equatable, Codable {
     public enum Reason: String, Sendable, Codable {
         case noHealthyBaseline
+        case notEnoughEvidence
         case routerNeverAnswered
         case ispEdgeUnknown
         case vpn

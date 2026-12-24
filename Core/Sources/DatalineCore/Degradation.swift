@@ -3,7 +3,7 @@ import Foundation
 struct Degradation: Sendable {
     var end: Date
     var quietBeats = 0
-    private(set) var culprit = Culprit.undetermined(.noHealthyBaseline)
+    private(set) var culprit = Culprit.undetermined(.notEnoughEvidence)
 
     private let onCable: Bool
     private var evidence: Evidence

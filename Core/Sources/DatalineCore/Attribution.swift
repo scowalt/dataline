@@ -1,6 +1,6 @@
 extension Culprit {
     static func judge(_ evidence: Evidence, onCable: Bool, routerIsGone: Bool = false) -> Culprit {
-        if evidence.kind == .outage, !evidence.usual.answered(.internet) { return .undetermined(.noHealthyBaseline) }
+        if evidence.kind == .outage, !evidence.usual.answered(.internet) { return .undetermined(.notEnoughEvidence) }
         let router = evidence.standing(.router)
         let homeBox = evidence.standing(.homeBox)
         let ispEdge = evidence.standing(.ispEdge)
@@ -9,11 +9,11 @@ extension Culprit {
             switch router {
             case .failing: return atRouter(evidence, onCable: onCable, routerIsGone: routerIsGone)
             case .neverAnswered where evidence.usual.answered(.internet): return .undetermined(.routerNeverAnswered)
-            case .neverAnswered, .undecided, .working: return .undetermined(.noHealthyBaseline)
+            case .neverAnswered, .undecided, .working: return .undetermined(.notEnoughEvidence)
             }
         }
         let nearer: [Leg] = ispEdge == .working ? [.router, .homeBox] : [.router]
-        if nearer.contains(where: evidence.hasUnexplainedTrouble) { return .undetermined(.noHealthyBaseline) }
+        if nearer.contains(where: evidence.hasUnexplainedTrouble) { return .undetermined(.notEnoughEvidence) }
         if evidence.throughVPN { return .undetermined(.vpn) }
         switch (homeBox, ispEdge) {
         case (_, .working): return .isp
