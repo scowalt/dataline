@@ -47,13 +47,15 @@ let private unclear side fix why =
       Fix = fix
       WhyUnclear = Some why }
 
-let meaningOf (connection: Connection) (incident: Incident) : Meaning =
+let linkOf (callLink: Connection) (incident: Incident) = defaultArg incident.Link callLink
+
+let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
     match incident.Culprit with
     | WifiAtFault -> known OnWifi AtHome MoveCloser
     | WifiOrRouterAtFault ->
         known OnWifiOrRouter AtHome (if incident.LinkLost = Some false then TryACable else WatchRouterLights)
     | RouterAtFault ->
-        if incident.LinkLost = Some true || (incident.LinkLost = None && connection = Wired) then
+        if incident.LinkLost = Some true || (incident.LinkLost = None && linkOf callLink incident = Wired) then
             known OnCableOrRouter AtHome CheckCable
         else
             known OnRouter AtHome RestartRouter

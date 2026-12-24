@@ -69,6 +69,7 @@ type Incident =
       EndedAt: Instant option
       Severity: Severity
       Culprit: Culprit
+      Link: Connection option
       LinkLost: bool option
       During: Measure option
       After: Measure option
@@ -261,6 +262,7 @@ let private incident (path: string) (json: Json) =
       EndedAt = nullable path instant "endedAt" json
       Severity = required path (oneOf severities) "kind" json
       Culprit = required path culprit "culprit" json
+      Link = nullable path (oneOf connections) "link" json
       LinkLost = nullable path bool_ "linkLost" json
       During = nullable path measure "during" json
       After = nullable path measure "after" json
@@ -343,6 +345,7 @@ let private incidentJson (value: Incident) =
           "endedAt", optional instantJson value.EndedAt
           "kind", JString(nameIn severities value.Severity)
           "culprit", culpritJson value.Culprit
+          "link", optional (nameIn connections >> JString) value.Link
           "linkLost", optional JBool value.LinkLost
           "during", optional measureJson value.During
           "after", optional measureJson value.After

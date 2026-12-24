@@ -184,26 +184,26 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
     let zone = zoned clock report.TimeZone report.StartedAt
     let finished = report.EndedAt.IsSome
     let title = headline view.Name finished report.Connection report.Incidents
-    let found = blames report.Connection report.Incidents
-    let mixed = found.Length > 1
+    let mixed = (blames report.Connection report.Incidents).Length > 1
+
+    let sections =
+        report.Incidents
+        |> List.groupBy (fun incident ->
+            (meaningOf report.Connection incident).Blame, linkOf report.Connection incident)
 
     let explanation =
-        match found with
+        match sections with
         | [] ->
             let text_ =
                 if finished then "The internet stayed up for the whole call. There is nothing to do."
                 else "Nothing has dropped in what dataline has sent so far."
 
             [ el "p" [] [ text text_ ] ]
-        | [ blame ] ->
-            [ el "p" [] [ text (reason report blame report.Incidents) ]
-              chainPicture (chain report blame report.Incidents) ]
+        | [ (blame, _), incidents ] ->
+            [ el "p" [] [ text (reason report blame incidents) ]
+              chainPicture (chain report blame incidents) ]
         | several ->
-            [ for blame in several do
-                  let incidents =
-                      report.Incidents
-                      |> List.filter (fun incident -> (meaningOf report.Connection incident).Blame = blame)
-
+            [ for (blame, _), incidents in several do
                   let at =
                       incidents
                       |> List.map (fun incident -> clockTime (zone.At incident.StartedAt))

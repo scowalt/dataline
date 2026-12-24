@@ -125,6 +125,52 @@ describe("times", () => {
 
     await app.worker.sql(`DELETE FROM calls WHERE id = '${unreadable}'`);
   });
+
+  test.each([
+    ["isn't JSON", "'{nope'"],
+    ["has a drop that isn't an object", `json_set(report, '$.incidents', json('["x"]'))`],
+  ])("a stored row that %s is skipped, and its page says so", async (_, damaged) => {
+    const lone = await app.link("Damaged");
+    const readable = crypto.randomUUID();
+    const unreadable = crypto.randomUUID();
+    await app.put(lone.token, readable, report({ drops: modemDrops }));
+    await app.put(lone.token, unreadable, report({ day: "2026-12-28", drops: modemDrops }));
+    await app.worker.sql(`UPDATE calls SET report = ${damaged} WHERE id = '${unreadable}'`);
+
+    const overview = await app.get("/");
+    expect(overview.status).toBe(200);
+    const html = await overview.text();
+    expect(html).toContain(`/calls/${readable}`);
+    expect(html).not.toContain(`/calls/${unreadable}`);
+
+    const page = await app.get(`/calls/${unreadable}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("This report can&#39;t be read");
+
+    await app.worker.sql(`DELETE FROM calls WHERE id = '${unreadable}'`);
+  });
+});
+
+describe("a drop's own link", () => {
+  test("is kept, and both pages use it instead of the call's", async () => {
+    const moved = await app.link("Moved");
+    const id = crypto.randomUUID();
+    const drops = [{ at: 600, seconds: 40, culprit: { kind: "router" as const }, linkLost: null, link: "wired" as const }];
+    expect((await app.put(moved.token, id, report({ link: "wifi", drops }))).status).toBe(204);
+    expect(JSON.parse(String((await stored(id))!.report)).incidents[0].link).toBe("wired");
+
+    expect(await (await app.get(`/calls/${id}`)).text()).toContain("cable or router cut out once");
+    expect(await (await app.get("/")).text()).toContain("Cable or router");
+  });
+
+  test("when absent leaves the report reading by the call's link", async () => {
+    const id = crypto.randomUUID();
+    const body = report({ drops: [{ at: 600, seconds: 40, culprit: { kind: "router" as const }, linkLost: false }] });
+    expect(body.incidents[0]).not.toHaveProperty("link");
+    expect((await app.put(sam.token, id, body)).status).toBe(204);
+    expect(JSON.parse(String((await stored(id))!.report)).incidents[0].link).toBeNull();
+    expect(await (await app.get(`/calls/${id}`)).text()).toContain("still connected by Wi‑Fi");
+  });
 });
 
 describe("a lost cable", () => {

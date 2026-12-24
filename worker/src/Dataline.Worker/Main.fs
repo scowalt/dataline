@@ -131,6 +131,10 @@ let private managePage (env: Env) (status: int) (created: LinkPages.NewLink opti
         return page status (fun nonce -> LinkPages.manage nonce (nowSeconds ()) created problem devices)
     }
 
+let private reportUnreadable (env: Env) (context: Context) (request: Request) (route: string) (detail: string) =
+    let failure = exn $"a stored report can't be read: {detail}"
+    Outbound.report env context (ErrorTracking.Request(request.method, route)) failure
+
 let private ownerPage (env: Env) (context: Context) (request: Request) (target: OwnerPage) =
     async {
         match target with
@@ -140,16 +144,24 @@ let private ownerPage (env: Env) (context: Context) (request: Request) (target: 
             match unreadable with
             | [] -> ()
             | path :: _ ->
-                let failure = exn $"{unreadable.Length} stored reports can't be read, the first at {path}"
-                Outbound.report env context (ErrorTracking.Request(request.method, "/")) failure
+                reportUnreadable env context request "/" $"{unreadable.Length} of them, the first at {path}"
 
             return page 200 (fun nonce -> OverviewPage.render nonce clock (nowSeconds ()) devices)
         | Devices -> return! managePage env 200 None None
         | CallPage callId ->
             match! Store.call env.db callId with
             | None -> return messagePage 404 "No such report" "It may have been deleted."
-            | Some view ->
-                let response = page 200 (fun nonce -> ReportPage.render nonce clock view)
+            | Some found ->
+                let response =
+                    match found with
+                    | Ok view -> page 200 (fun nonce -> ReportPage.render nonce clock view)
+                    | Error path ->
+                        reportUnreadable env context request "/calls/:id" path
+
+                        messagePage
+                            200
+                            "This report can't be read"
+                            "dataline kept it, but it's damaged, so there's nothing to show."
 
                 if request.method = "GET" then
                     let! toClear = Store.requestClear env.db callId

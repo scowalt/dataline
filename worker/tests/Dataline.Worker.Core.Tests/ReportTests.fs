@@ -103,6 +103,22 @@ let ``linkLost is kept, and absent means unknown`` (field: string) (stored: stri
     Assert.Equal(report, parsed (serialize report))
 
 [<Theory>]
+[<InlineData("\"link\": \"wired\", ", "wired")>]
+[<InlineData("\"link\": \"other\", ", "other")>]
+[<InlineData("\"link\": null, ", "null")>]
+[<InlineData("", "null")>]
+let ``a drop's link is kept, and absent means unknown`` (field: string) (stored: string) =
+    let report = parsed (contractBody.Replace("\"kind\": \"outage\",", field + "\"kind\": \"outage\","))
+    let value = if stored = "null" then "null" else $"\"{stored}\""
+    Assert.Contains($"\"link\":{value},\"linkLost\"", serialize report)
+    Assert.Equal(report, parsed (serialize report))
+
+[<Fact>]
+let ``a drop's link outside the contract is refused`` () =
+    let body = contractBody.Replace("\"kind\": \"outage\",", "\"link\": \"satellite\", \"kind\": \"outage\",")
+    Assert.Equal(Error "incidents[0].link", parse body)
+
+[<Theory>]
 [<InlineData("2100-12-31T23:59:59-18:00")>]
 [<InlineData("2000-01-01T00:00:00+05:00")>]
 [<InlineData("2101-01-01T00:00:00Z")>]

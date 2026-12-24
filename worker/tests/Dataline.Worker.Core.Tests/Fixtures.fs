@@ -32,6 +32,7 @@ let incident (culprit: Culprit) : Incident =
       EndedAt = Some(at "2026-12-29T19:15:41Z")
       Severity = Outage
       Culprit = culprit
+      Link = None
       LinkLost = None
       During =
         Some

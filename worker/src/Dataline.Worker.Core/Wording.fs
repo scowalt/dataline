@@ -156,7 +156,13 @@ let private linkLostInAll (incidents: Incident list) =
     | [ same ] -> same
     | _ -> None
 
+let private sharedLink (report: CallReport) (incidents: Incident list) =
+    match incidents |> List.map (linkOf report.Connection) |> List.distinct with
+    | [ same ] -> same
+    | _ -> OtherConnection
+
 let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
+    let connection = sharedLink report incidents
     let slow = incidents |> List.forall (fun incident -> incident.Severity = Degraded)
     let every = match incidents.Length with
                 | 1 -> "during the drop"
@@ -166,7 +172,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
     match blame with
     | OnWifi ->
         let link, signal =
-            match report.Connection with
+            match connection with
             | Wifi ->
                 "Wi‑Fi",
                 weakestSignal incidents
@@ -191,7 +197,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
 
         if linkLostInAll incidents = Some false then
             let connected =
-                match report.Connection with
+                match connection with
                 | Wifi -> " by Wi‑Fi"
                 | Wired -> " by cable"
                 | OtherConnection -> ""
@@ -206,7 +212,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
             "Either the router stopped answering or the Mac lost its connection to it. dataline didn't record which, so it could be the cable, its plugs or the router."
     | OnModemOrLine ->
         let kept =
-            match report.Connection with
+            match connection with
             | Wifi -> "The Wi‑Fi and router"
             | Wired -> "The cable and router"
             | OtherConnection -> "The router"
@@ -214,7 +220,7 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
         $"{kept} kept working {every}. {homeBoxSentence incidents}"
     | OnIsp ->
         let kept =
-            match report.Connection with
+            match connection with
             | Wifi -> "The Wi‑Fi, router and connection to the ISP"
             | Wired -> "The cable, router and connection to the ISP"
             | OtherConnection -> "The router and the connection to the ISP"
@@ -239,6 +245,16 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
             |> String.concat " "
 
         why + facts
+
+let private poorLatencyMs = 300.0
+let private poorLossPercent = 3.0
+
+let private answeredSlowly (leg: Leg) (incident: Incident) =
+    incident.During
+    |> Option.bind (fun measure -> measure.Legs |> List.tryFind (fun stat -> stat.Leg = leg))
+    |> Option.exists (fun stat ->
+        defaultArg stat.MedianMs 0.0 > poorLatencyMs
+        || defaultArg stat.LossPercent 0.0 > poorLossPercent)
 
 type Condition =
     | Fine
@@ -268,7 +284,7 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
     let silent = if slow then "Slow" else "Silent"
 
     let macStatus =
-        match report.Connection with
+        match sharedLink report incidents with
         | Wired -> "Cable"
         | OtherConnection -> "Connected"
         | Wifi ->
@@ -348,23 +364,35 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
               internet (beyond InternetLeg) ]
           Links = [ Fine; Fine; Fine; Broken ] }
     | Unclear ->
+        let answer (leg: Leg) =
+            first
+            |> Option.map (fun incident -> answerDuring report incident leg)
+            |> Option.defaultValue NotMeasured
+
         let known (leg: Leg) =
-            match first |> Option.map (fun incident -> answerDuring report incident leg) with
-            | Some Answered -> "Answered", Fine
-            | Some Silent -> "No answer", Unsure
-            | _ -> "Unknown", Unsure
+            match answer leg with
+            | Answered when first |> Option.exists (answeredSlowly leg) -> "Slow", Unsure
+            | Answered -> "Answered", Fine
+            | Silent -> "No answer", Unsure
+            | NotMeasured -> "Unknown", Unsure
 
         let routerStatus, routerCondition = known RouterLeg
         let modemStatus, modemCondition = known HomeBoxLeg
         let ispStatus, ispCondition = known IspEdgeLeg
-        let internetStatus, internetCondition = known InternetLeg
+
+        let internetStatus =
+            match answer InternetLeg with
+            | Silent -> "No answer"
+            | _ when slow -> "Slow"
+            | Answered -> "Failing"
+            | NotMeasured -> "No answer"
 
         { Nodes =
             [ mac
               router routerStatus routerCondition
               modem modemStatus modemCondition
               isp ispStatus ispCondition
-              { internet internetStatus with Condition = internetCondition } ]
+              { internet internetStatus with Condition = Broken } ]
           Links = [ Unsure; Unsure; Unsure; Unsure ] }
 
 let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incidents: Incident list) =
@@ -376,8 +404,12 @@ let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incide
         | [] -> found
         | useful -> useful
 
-    chosen
-    |> List.collect (fun (fix, drops) ->
-        let times = drops |> List.map (fun incident -> clockTimeOf incident.StartedAt) |> joined
-        stepsFor (Some times) fix)
-    |> List.distinctBy (fun step -> step.Title)
+    let contact, atHand =
+        chosen
+        |> List.collect (fun (fix, drops) ->
+            let times = drops |> List.map (fun incident -> clockTimeOf incident.StartedAt) |> joined
+            stepsFor (Some times) fix)
+        |> List.distinctBy (fun step -> step.Title)
+        |> List.partition (fun step -> step.Title = askIspTitle)
+
+    atHand @ contact

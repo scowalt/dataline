@@ -100,7 +100,8 @@ let ``only the broken part of the chain is marked`` () =
     let unclear = incident (Undetermined None)
     let picture = chain (call [ unclear ]) Unclear [ unclear ]
     Assert.DoesNotContain(Broken, picture.Links)
-    Assert.DoesNotContain(picture.Nodes, fun node -> node.Condition = Broken)
+    let marked = picture.Nodes |> List.filter (fun node -> node.Condition = Broken)
+    Assert.Equal<Part list>([ InternetPart ], marked |> List.map (fun node -> node.Part))
 
 [<Fact>]
 let ``wifiOrRouter names both and starts with the router's lights`` () =

@@ -22,7 +22,7 @@ nav{display:flex;gap:16px;margin-bottom:12px;font-size:13px}
 .dot{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 6px;border:2px solid var(--ok);border-radius:50%}
 .node.broken .dot{border-color:var(--bad);color:var(--bad)}
 .node.unsure .dot{border-color:var(--line);color:var(--dim)}
-.node small{display:block;color:var(--dim);font-size:12px}
+.node small{display:block;color:var(--dim);font-size:12px;padding:0 3px}
 .node[class*=in-]::before{content:"";position:absolute;top:21px;left:calc(-50% + 25px);width:calc(100% - 50px);height:3px;border-radius:2px;background:var(--ok)}
 .node.in-broken::before{background:repeating-linear-gradient(90deg,var(--bad) 0 5px,transparent 5px 8px)}
 .node.in-unsure::before{background:var(--line)}

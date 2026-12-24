@@ -5,6 +5,7 @@ open System.Text.RegularExpressions
 open Microsoft.FSharp.Reflection
 open Xunit
 open Dataline.Worker.Core
+open Dataline.Worker.Core.Meaning
 open Dataline.Worker.Core.Report
 open Dataline.Worker.Core.Tests.Fixtures
 
@@ -133,6 +134,162 @@ let ``the overview's advice agrees with the report's for every culprit, reason, 
 
                     for drops in [ 1; 2; 3 ] do
                         check drops report
+
+let private aboveMeasurements (html: string) = html.Substring(0, html.IndexOf "<details")
+
+[<Fact>]
+let ``a drop's own link decides every sentence, label and step about it`` () =
+    for culprit in culprits do
+        for lost in lostValues do
+            for severity in [ Outage; Degraded ] do
+                let drop =
+                    { incident culprit with
+                        LinkLost = lost
+                        Severity = severity }
+
+                for own in connections do
+                    let alone = { call [ drop ] with Connection = own }
+
+                    for callLink in connections do
+                        let carried = { call [ { drop with Link = Some own } ] with Connection = callLink }
+                        Assert.Equal(aboveMeasurements (reportPage alone), aboveMeasurements (reportPage carried))
+                        Assert.Equal(overviewPage [ alone ], overviewPage [ carried ])
+
+let private sections = inner @"(<p>.*?</p><div class=""chain"">.*?</small></div></div>)"
+
+[<Fact>]
+let ``a call whose drops have different links agrees with each drop alone and with the overview`` () =
+    let drops =
+        [ for culprit in culprits do
+              let values =
+                  match culprit with
+                  | RouterAtFault
+                  | WifiOrRouterAtFault -> lostValues
+                  | _ -> [ None ]
+
+              for lost in values do
+                  for link in connections ->
+                      { incident culprit with
+                          Link = Some link
+                          LinkLost = lost } ]
+
+    for first in drops do
+        for other in drops |> List.filter (fun drop -> drop.Link <> first.Link) do
+            let second =
+                { other with
+                    StartedAt = at "2026-12-29T19:30:00Z"
+                    EndedAt = Some(at "2026-12-29T19:31:00Z") }
+
+            let both = { call [ first; second ] with Connection = Wired }
+            let html = reportPage both
+            let fromReport = stepTitles html
+            let fromOverview = stepTitles (overviewPage [ both ])
+            let context = $"{first.Culprit} {first.Link} {first.LinkLost} then {second.Culprit} {second.Link} {second.LinkLost}"
+
+            for title in fromOverview do
+                if contactsIsp title || waits title then
+                    Assert.Contains("If it keeps dropping, contact the ISP", fromReport)
+                else
+                    Assert.True(
+                        fromReport |> List.exists (fun step -> step.StartsWith title),
+                        $"{context}: the overview says '{title}', the report says {fromReport}"
+                    )
+
+            if fromReport |> List.contains "If it keeps dropping, contact the ISP" then
+                Assert.Equal("If it keeps dropping, contact the ISP", List.last fromReport)
+
+            let meaning (drop: Incident) = meaningOf Wired drop
+
+            if (meaning first).Blame <> (meaning second).Blame || first.Link <> second.Link then
+                for drop in [ first; second ] do
+                    let alone = reportPage { both with Incidents = [ drop ] }
+
+                    for section in sections alone do
+                        Assert.True(
+                            (sections html |> List.contains section),
+                            $"{context}: the call doesn't say what {drop.Culprit} alone says: {section}"
+                        )
+
+[<Fact>]
+let ``a call that moves from a cable to Wi-Fi talks about Wi-Fi for the Wi-Fi drop`` () =
+    let weak =
+        { incident WifiAtFault with
+            Link = Some Wifi
+            During = Some { WifiSignalDBm = Some -81.0; Legs = [] } }
+
+    let html = decoded (reportPage { call [ weak ] with Connection = Wired })
+    Assert.Contains("on the Wi‑Fi. The signal was weak, -81 dBm", html)
+    Assert.Contains("<small>Weak Wi‑Fi</small>", html)
+    Assert.DoesNotContain("<small>Cable</small>", html)
+
+[<Fact>]
+let ``a router drop on a cable says cable when the call started on Wi-Fi`` () =
+    let drop =
+        { incident RouterAtFault with
+            Link = Some Wired
+            LinkLost = Some false }
+
+    let html = decoded (reportPage (call [ drop ]))
+    Assert.Contains("still connected by cable", html)
+    Assert.Contains("<small>Cable</small>", html)
+    Assert.DoesNotContain("by Wi‑Fi", html)
+
+[<Fact>]
+let ``the same culprit on two links gets a part for each`` () =
+    let drops =
+        [ { incident (ModemOrLine None) with Link = Some Wired }
+          { incident (ModemOrLine None) with Link = Some Wifi } ]
+
+    let html = decoded (reportPage (call drops))
+    Assert.Contains("The cable and router kept working during the drop.", html)
+    Assert.Contains("The Wi‑Fi and router kept working during the drop.", html)
+
+let private chainNodes (html: string) =
+    [ for found in Regex.Matches(html, @"<div class=""node (\w+)[^""]*"">.*?<small>(.*?)</small>") ->
+          found.Groups.[2].Value, found.Groups.[1].Value ]
+
+let private unclearDrop (severity: Severity) (legs: LegStat list) =
+    { incident (Undetermined(Some VpnOn)) with
+        Severity = severity
+        During = Some { WifiSignalDBm = Some -52.0; Legs = legs } }
+
+[<Fact>]
+let ``a slow unclear drop says which parts were slow and marks the internet`` () =
+    let slow =
+        unclearDrop
+            Degraded
+            [ stat RouterLeg (Some 90.0) (Some 12.0)
+              stat HomeBoxLeg (Some 6.0) (Some 0.0)
+              stat IspEdgeLeg (Some 410.0) (Some 0.0)
+              stat InternetLeg (Some 436.0) (Some 12.0) ]
+
+    Assert.Equal<(string * string) list>(
+        [ "Strong Wi‑Fi", "fine"; "Slow", "unsure"; "Answered", "fine"; "Slow", "unsure"; "Slow", "broken" ],
+        chainNodes (decoded (reportPage (call [ slow ])))
+    )
+
+[<Theory>]
+[<InlineData(true, "Slow")>]
+[<InlineData(false, "Failing")>]
+let ``an unclear drop where every part replied still marks the internet`` (degraded: bool) (said: string) =
+    let fine =
+        unclearDrop
+            (if degraded then Degraded else Outage)
+            [ for leg in [ RouterLeg; HomeBoxLeg; IspEdgeLeg; InternetLeg ] -> stat leg (Some 20.0) (Some 0.0) ]
+
+    Assert.Equal((said, "broken"), List.last (chainNodes (decoded (reportPage (call [ fine ])))))
+
+[<Fact>]
+let ``in a mixed call the things to check at home come before contacting the ISP`` () =
+    let titles =
+        stepTitles (reportPage (call [ incident (Undetermined(Some IspEdgeUnknown)); incident (ModemOrLine None) ]))
+
+    Assert.Equal<string list>(
+        [ "Check the cable into the modem"
+          "Restart the modem once"
+          "If it keeps dropping, contact the ISP" ],
+        titles
+    )
 
 [<Fact>]
 let ``four calls with an unknown ISP edge lead to the ISP`` () =

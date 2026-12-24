@@ -176,11 +176,6 @@ let owedAlerts (db: Database) =
 let pendingClears (db: Database) =
     ids db "SELECT id FROM calls WHERE alert = 'clearing' ORDER BY received_at LIMIT 20" [||]
 
-let private parsed (stored: string) =
-    match Report.parse stored with
-    | Ok report -> report
-    | Error path -> failwith $"stored report is unreadable at {path}"
-
 let call (db: Database) (callId: string) =
     async {
         let! rows =
@@ -193,17 +188,21 @@ let call (db: Database) (callId: string) =
             rows
             |> Array.tryHead
             |> Option.map (fun row ->
-                { ReportPage.Name = textOf row "name"
-                  ReportPage.Report = parsed (textOf row "report") })
+                Report.parse (textOf row "report")
+                |> Result.map (fun report ->
+                    { ReportPage.Name = textOf row "name"
+                      ReportPage.Report = report }))
     }
 
 let private summarySql =
-    """SELECT id, device_id, json_set(
+    """SELECT id, device_id, CASE WHEN json_valid(report) THEN json_set(
          report,
          '$.legs', json('[]'),
-         '$.incidents', json((SELECT json_group_array(json_remove(value, '$.during', '$.after', '$.series', '$.traces'))
+         '$.incidents', json((SELECT json_group_array(CASE type
+                                WHEN 'object' THEN json_remove(value, '$.during', '$.after', '$.series', '$.traces')
+                                ELSE json_quote(value) END)
                               FROM json_each(report, '$.incidents')))
-       ) AS report
+       ) ELSE report END AS report
        FROM calls ORDER BY started_at DESC"""
 
 let overview (db: Database) =
