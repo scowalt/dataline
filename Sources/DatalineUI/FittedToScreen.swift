@@ -15,6 +15,7 @@ struct FittedToScreen<Content: View, Footer: View>: View {
                 content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollEdgeEffectStyle(.hard, for: .top)
             .frame(height: min(contentHeight, max(room - footerHeight, 80)))
             footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
