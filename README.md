@@ -27,7 +27,29 @@ Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss o
 
 The Mac code can record a call and say which part of the connection failed. Nothing in the app starts it on its own yet.
 
-Once a second it pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8. The failed part is the nearest one that is bad along with everything farther than it. A part that never answered while the connection worked doesn't count. If the Wi‑Fi connection drops after things already stopped answering, what failed before the drop still decides. If the drop comes first, a weak signal means Wi‑Fi and a strong one means Wi‑Fi or router, since a router that loses power takes the Wi‑Fi with it. The rule and its tests are in `Core/Sources/DatalineCore/Attribution.swift` and `CallWatch.swift`. Records are JSON files in `Calls` under the app's Application Support folder.
+Once a second it pings the router, a modem or second home router if there is one, the internet provider's first machine, and 1.1.1.1 and 8.8.8.8. An outage starts after 3 seconds with no answer from the internet. A degraded spell needs at least 5 bad seconds in the last 60, clearly more than this call usually has.
+
+The failed part is the first one past everything that still works. Each part is compared with how it behaved while this call was healthy, so a provider machine that always ignores half its pings is not a failure:
+
+| The part | Counts as |
+| --- | --- |
+| Clearly does better than the internet does in the same seconds, and no worse than usual | working |
+| Clearly does worse than usual, in the same seconds as the internet | failing |
+| Has trouble of its own at other times, or there are too few pings to tell | not evidence |
+
+"Clearly" is a Fisher exact test. When the evidence can't separate two parts, the answer names both or says what isn't known. An outage usually gets its name after 5 seconds, and a shorter one stays unnamed.
+
+When everything from the router outward fails:
+
+- Wi‑Fi, if the signal fell (15 dB, or 8 dB to below -75 dBm), the noise rose 10 dB, or the router still answers some pings while the link rate is at a quarter of its usual value. If the call was never healthy, a signal below -75 dBm is enough while the router still answers some pings.
+- The router, if it said nothing for 12 seconds, the Mac was still joined for the first 6, and the minute before was clean. On a cable, always the router.
+- Otherwise Wi‑Fi or router.
+
+If the Wi‑Fi connection drops after an outage was named, the name stays. If it drops first, the answer is Wi‑Fi when the radio had changed as above, and Wi‑Fi or router when it hadn't, since a router that loses power takes the Wi‑Fi with it. After the Mac wakes, an outage can't start until the internet has answered once or 30 seconds have passed.
+
+The rule is in `Core/Sources/DatalineCore/Attribution.swift` and `Evidence.swift`. `Core/Tests/DatalineCoreTests/Simulation` simulates a home where the true cause is known, and `SituationTests` checks that no answer blames another part, 200 seeded calls for each situation. It prints a table of the answers. `SITUATION_RUNS=2000` and `SITUATION_FIRST_RUN=100000` change how many calls and which seeds.
+
+Records are JSON files in `Calls` under the app's Application Support folder.
 
 Debug builds can record without a call, and can fake a failure of one part and everything past it:
 

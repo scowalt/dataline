@@ -116,10 +116,8 @@ public enum LinkReading: Sendable, Equatable, Codable {
     case wired
     case disconnected
 
-    static let weakSignalDBm = -75
-
-    var isWeak: Bool {
-        if case .wifi(let reading) = self { reading.signalDBm < Self.weakSignalDBm } else { false }
+    var reading: WiFiReading? {
+        if case .wifi(let reading) = self { reading } else { nil }
     }
 }
 
@@ -152,4 +150,14 @@ public struct Beat: Sendable, Equatable, Codable {
     }
 
     var internetSilent: Bool { internet.allSatisfy { $0.milliseconds == nil } }
+
+    var slowestInternetMs: Double {
+        internet.reduce(0) { slowest, reply in
+            switch reply {
+            case .answered(let milliseconds): max(slowest, milliseconds)
+            case .silent: .infinity
+            case .notProbed: slowest
+            }
+        }
+    }
 }
