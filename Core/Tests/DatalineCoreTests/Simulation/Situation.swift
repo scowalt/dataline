@@ -76,6 +76,7 @@ struct Situation: Sendable, CustomTestStringConvertible {
             let pathAtStart = plan.moves.filter { $0.key <= from }.max { $0.key < $1.key }?.value ?? path
             let phone = "undetermined(phoneHotspot)"
             let startedOnHotspot = pathAtStart.router?.hasPrefix("172.20.10.") == true
+            let homeAgain = plan.moves.filter { $0.key >= from && !$0.value.isPhoneHotspot }.keys.min()
             return Outcome.Found(
                 kind: incident.kind,
                 label: incident.culprit.label,
@@ -85,7 +86,8 @@ struct Situation: Sendable, CustomTestStringConvertible {
                 namedAnotherPartOnTheWay: parts[index, default: []].contains(where: blamesAnother),
                 misstatesWhatWorked: shownLabels.contains(neverGotThrough ? "undetermined(notEnoughEvidence)" : "undetermined(noHealthyBaseline)"),
                 startedOnHotspot: startedOnHotspot,
-                misstatesTheHotspot: startedOnHotspot ? shownLabels != [phone] : shownLabels.contains(phone)
+                misstatesTheHotspot: startedOnHotspot ? shownLabels != [phone] : shownLabels.contains(phone),
+                followsHerHome: startedOnHotspot && homeAgain.map { to > $0 } == true
             )
         }
         return Outcome(found: found, shownWhileSwitching: shownWhileSwitching)
@@ -103,6 +105,7 @@ struct Outcome: Sendable {
         var misstatesWhatWorked: Bool
         var startedOnHotspot: Bool
         var misstatesTheHotspot: Bool
+        var followsHerHome: Bool
     }
 
     var found: [Found]
@@ -113,6 +116,7 @@ struct Outcome: Sendable {
     var hasFalseAlarm: Bool { found.contains(where: \.isFalseAlarm) }
     var misstatesWhatWorked: Bool { found.contains(where: \.misstatesWhatWorked) }
     var misstatesTheHotspot: Bool { found.contains(where: \.misstatesTheHotspot) }
+    var followsHerHome: Bool { found.contains(where: \.followsHerHome) }
 
     var main: Found? { found.max { $0.seconds.count < $1.seconds.count } }
 }

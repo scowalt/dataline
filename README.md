@@ -41,7 +41,7 @@ The failed part is the first one past everything that still works. Each part is 
 
 "Clearly" is a Fisher exact test. When the evidence can't separate two parts, the answer names both or says what isn't known. An outage usually gets its name after 5 seconds, and a shorter one stays unnamed.
 
-A drop that starts while the Mac is on a phone's hotspot says nothing about the home, so it is never put on a home part: the screen says the phone's connection is the trouble, and the report says `phoneHotspot`. The network counts as a hotspot when macOS marks it expensive or its router address is in 172.20.10.0/28, which iPhones use. A drop that started at home keeps its cause when the Mac then moves to the hotspot, and the gap while it switches, up to 15 seconds, isn't a drop of its own.
+A drop that starts while the Mac is on a phone's hotspot says nothing about the home, so it is never put on a home part: the screen says the phone's connection is the trouble, and the report says `phoneHotspot`. The network counts as a hotspot when macOS marks it expensive or its router address is in 172.20.10.0/28, which iPhones use. A drop that started at home keeps its cause when the Mac then moves to the hotspot. A hotspot drop ends when the Mac leaves the hotspot; if the other network is still down, that is a new drop, named only on what that network has shown. The gap while the Mac switches, either way and up to 15 seconds, isn't a drop of its own.
 
 When everything from the router outward fails:
 

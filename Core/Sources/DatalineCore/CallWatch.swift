@@ -41,6 +41,7 @@ public struct CallWatch: Sendable {
     private var pathBeforeSilence: PathMap?
     private var poorStreak = 0
     private var onCable = false
+    private var linkIsUnknown = false
     private var internetHasAnswered = false
     private var incidentBeganBeforeAnyAnswer = false
     private var samples: [Target: [Double?]] = [:]
@@ -62,6 +63,10 @@ public struct CallWatch: Sendable {
         if let previous = history.last, beat.time.timeIntervalSince(previous.time) > Self.gapSeconds {
             interrupt(after: previous.time)
             wokeAt = beat.time
+        }
+        if linkIsUnknown, beat.link.isJoined {
+            onCable = beat.link == .wired
+            linkIsUnknown = false
         }
         count(beat)
         history.append(beat)
@@ -89,7 +94,9 @@ public struct CallWatch: Sendable {
     }
 
     public mutating func use(_ newPath: PathMap) {
-        if newPath.isPhoneHotspot, !path.isPhoneHotspot { forgetTheSwitch() }
+        let leavesTheHotspot = path.isPhoneHotspot && !newPath.isPhoneHotspot && newPath.router != path.router
+        if leavesTheHotspot || newPath.isPhoneHotspot && !path.isPhoneHotspot { forgetTheSwitch() }
+        if leavesTheHotspot { leaveTheHotspot() }
         var updated = newPath
         if newPath.router == path.router {
             updated.answeredWhileHealthy.formUnion(path.answeredWhileHealthy.filter { leg in
@@ -112,7 +119,9 @@ public struct CallWatch: Sendable {
 
     private mutating func forgetTheSwitch() {
         var silence = silentStreak
-        if case .outage = open, let incident = incidents.last { silence = incident.beats.filter { $0.time >= incident.start } }
+        if case .outage = open, let incident = incidents.last, incident.path.isPhoneHotspot == path.isPhoneHotspot {
+            silence = incident.beats.filter { $0.time >= incident.start }
+        }
         guard let began = silence.first?.time, let left = silence.firstIndex(where: { !$0.link.isJoined }), left < Self.silentBeatsToOpen,
               let now = history.last?.time, now.timeIntervalSince(began) <= Self.switchingSeconds else { return }
         if case .outage = open {
@@ -120,6 +129,15 @@ public struct CallWatch: Sendable {
             open = nil
         }
         silentStreak = []
+    }
+
+    private mutating func leaveTheHotspot() {
+        if case .outage(let outage) = open, incidents.last?.path.isPhoneHotspot == true {
+            close(at: outage.recoveringSince ?? history.last?.time ?? start)
+        }
+        history = []
+        silentStreak = []
+        linkIsUnknown = true
     }
 
     public mutating func end(at time: Date) {

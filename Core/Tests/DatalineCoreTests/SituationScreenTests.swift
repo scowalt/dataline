@@ -203,3 +203,23 @@ private struct Findings {
         #expect(drops >= 30)
     }
 }
+
+@Suite struct GoingHomeScreenTests {
+    @Test(arguments: Situation.goingHome)
+    func onceTheMacIsHomeNothingBlamesThePhoneAndTheHotspotIsOfferedAgain(situation: Situation) {
+        var shownAtHome = 0
+        for run in 0..<40 {
+            var notes = CallNotes(timeZone: "UTC")
+            _ = situation.call(run: run) { watch, beat in
+                notes.add(beat)
+                guard !watch.path.isPhoneHotspot, watch.hasOpenIncident,
+                      case .during(let drop) = CallScreen(call: notes.annotate(watch.record), report: .waiting) else { return }
+                shownAtHome += 1
+                let text = [drop.explanation, drop.firstStep ?? "", drop.hotspotStep].joined(separator: " ")
+                #expect(!text.contains("phone's connection") && !text.contains("Move your phone") && !text.contains("hotspot now"), "run \(run): \(text)")
+                #expect(text.contains("on Personal Hotspot"), "run \(run): \(text)")
+            }
+        }
+        #expect(shownAtHome > 0 || situation.name == "Back to a home that works")
+    }
+}

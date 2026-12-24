@@ -535,5 +535,5 @@ extension Situation {
         providerOutage("Provider outage for 3 or 4 s", path: modemPath, answer: .named(["undetermined(notEnoughEvidence)"], atLeast: 0.95), lasting: 3...4),
     ]
 
-    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines + lastingChanges + turnedOff + networkGone + tooLittleToSay + onHotspots + movingToHotspots + pulledCables
+    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines + lastingChanges + turnedOff + networkGone + tooLittleToSay + onHotspots + movingToHotspots + goingHome + pulledCables
 }

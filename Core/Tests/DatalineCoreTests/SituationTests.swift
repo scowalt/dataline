@@ -23,7 +23,8 @@ import Testing
         #expect(outcomes.indices.filter { outcomes[$0].wasWrongOnTheWay } == [])
         #expect(outcomes.indices.filter { outcomes[$0].misstatesWhatWorked } == [])
         #expect(outcomes.indices.filter { outcomes[$0].misstatesTheHotspot } == [])
-        let whileSwitching: Set<String> = ["wifiOrRouter", "undetermined(notEnoughEvidence)"]
+        #expect(outcomes.indices.filter { outcomes[$0].followsHerHome } == [])
+        let whileSwitching: Set<String> = ["wifiOrRouter", "undetermined(notEnoughEvidence)", "undetermined(phoneHotspot)"]
         #expect(outcomes.indices.filter { !outcomes[$0].shownWhileSwitching.isSubset(of: whileSwitching) } == [])
         switch situation.answer {
         case .named(let labels, let least):

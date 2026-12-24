@@ -105,13 +105,69 @@ private let onPhone = Culprit.undetermined(.phoneHotspot)
         #expect(call.watch.incidents.first?.path.router == home.router)
     }
 
-    @Test func aDropThatBeganOnTheHotspotStaysThereWhenTheHomeNetworkIsBackBeforeItOpens() {
+    @Test func aHotspotDropEndsWhenSheGoesHomeAndADownHomeGetsItsOwn() {
         var call = Call(on: phone)
         call.play(60)
-        call.play(2, internet: nil, link: .disconnected)
-        call.watch.use(home)
         call.play(20, internet: nil)
+        call.play(5, internet: nil, link: .disconnected)
+        call.watch.use(home)
+        call.play(30, internet: nil)
+        #expect(call.culprits == [onPhone, .undetermined(.notEnoughEvidence)])
+        #expect(call.watch.incidents.map(\.start) == [at(60), at(85)])
+        #expect(call.watch.incidents.first?.end == at(84))
+        #expect(call.watch.incidents.last?.path.router == home.router)
+    }
+
+    @Test(arguments: [0, 2, 4, 12])
+    func theGapWhileSheSwitchesBackToAWorkingHomeIsNotADrop(seconds: Int) {
+        var call = Call(on: phone)
+        call.play(60)
+        call.play(seconds, internet: nil, link: .disconnected)
+        call.watch.use(home)
+        call.play(30)
+        #expect(call.culprits == [])
+        #expect(!call.watch.hasOpenIncident)
+    }
+
+    @Test(arguments: [0, 2, 4, 12])
+    func theGapWhileSheSwitchesBackToADownHomeIsNotTheHomesOrThePhones(seconds: Int) {
+        var call = Call(on: phone)
+        call.play(60)
+        call.play(seconds, internet: nil, link: .disconnected)
+        call.watch.use(home)
+        call.play(30, internet: nil)
+        #expect(call.culprits == [.undetermined(.notEnoughEvidence)])
+        #expect(call.watch.incidents.first?.start == at(60 + seconds))
+    }
+
+    @Test func aHotspotGoneForLongerThanASwitchTakesStaysADrop() {
+        var call = Call(on: phone)
+        call.play(60)
+        call.play(20, internet: nil, link: .disconnected)
+        call.watch.use(home)
+        call.play(30)
         #expect(call.culprits == [onPhone])
+        #expect(call.watch.incidents.first?.end == at(79))
+    }
+
+    @Test func aDownHomeSaysNeverWorkedOnlyWhenNothingEverAnswered() {
+        var call = Call(on: phone)
+        call.play(60, internet: nil)
+        call.watch.use(home)
+        call.play(30, internet: nil)
+        #expect(call.culprits == [onPhone, .undetermined(.noHealthyBaseline)])
+    }
+
+    @Test(arguments: [(false, true, Culprit.router), (true, false, .wifiOrRouter)])
+    func theHomesCableOrWiFiIsReadFromHomeAndNotFromThePhone(phoneOnCable: Bool, homeOnCable: Bool, culprit: Culprit) {
+        let wifi = LinkReading.wifi(WiFiReading(signalDBm: -50))
+        var call = Call(on: phone)
+        call.play(60, link: phoneOnCable ? .wired : wifi)
+        call.watch.use(home)
+        call.play(2, internet: nil, router: nil, link: homeOnCable ? .wired : wifi)
+        call.play(20, internet: nil, link: .disconnected)
+        #expect(call.culprits == [culprit])
+        #expect(call.watch.incidents.first?.medium == (homeOnCable ? .wired : .wifi))
     }
 
     @Test func aSlowSpellAtHomeEndsWhenSheMovesToTheHotspot() {
