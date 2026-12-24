@@ -6,3 +6,10 @@ __pycache__/
 *.xcodeproj/
 DerivedData/
 Mac/Support/
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars
+worker/dist/
+worker/.nuget/
+worker/**/bin/
+worker/**/obj/

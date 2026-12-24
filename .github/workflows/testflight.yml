@@ -3,7 +3,7 @@ name: TestFlight
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'worker/**', '.woodpecker/**']
   schedule:
     - cron: '23 14 1,15 * *'
   workflow_dispatch:

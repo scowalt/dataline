@@ -1,0 +1,70 @@
+when:
+  - event: manual
+    branch: main
+
+labels:
+  ci_os: linux
+
+variables:
+  bun-image: &bun-image oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa
+  node-image: &node-image docker.io/library/node:24.20.0-bookworm@sha256:be23f54a88d34e8824c741b19b91064094f92c1c97b194144bfc8b50d67258e2
+  dotnet-image: &dotnet-image mcr.microsoft.com/dotnet/sdk:10.0.201@sha256:127d7d4d601ae26b8e04c54efb37e9ce8766931bded0ee59fcd799afd21d6850
+  git-image: &git-image docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+
+steps:
+  - name: build
+    image: *dotnet-image
+    commands:
+      - cd worker
+      - dotnet tool restore
+      - dotnet restore Dataline.Worker.slnx --locked-mode
+      - dotnet test Dataline.Worker.slnx --no-restore
+      - dotnet fable src/Dataline.Worker -o dist --silent
+
+  - name: bun
+    image: *bun-image
+    commands:
+      - cp "$(command -v bun)" bun-for-tests
+
+  - name: test
+    image: *node-image
+    depends_on: [build, bun]
+    commands:
+      - mv bun-for-tests /usr/local/bin/bun
+      - cd worker
+      - bun install --frozen-lockfile --ignore-scripts
+      - bun run test
+
+  - name: clear-deploy-source
+    depends_on: [test]
+    image: *bun-image
+    commands:
+      - rm -rf /woodpecker/deploy-source
+
+  - name: deploy-source
+    depends_on: [clear-deploy-source]
+    image: *git-image
+    settings:
+      path: /woodpecker/deploy-source
+      depth: 1
+      lfs: false
+      recursive: false
+
+  - name: deploy
+    depends_on: [deploy-source]
+    image: *bun-image
+    environment:
+      CLOUDFLARE_API_TOKEN:
+        from_secret: cloudflare_api_token
+      CLOUDFLARE_ACCOUNT_ID: a2dd27ff56de48a73e384881d22e60e2
+      WRANGLER_SEND_METRICS: "false"
+    commands:
+      - test ! -L worker
+      - test -z "$(find worker/dist ! -type f ! -type d)"
+      - cp -a /woodpecker/deploy-source /deploy
+      - cp -a worker/dist /deploy/worker/dist
+      - cd /deploy/worker
+      - bun install --frozen-lockfile --ignore-scripts
+      - bun x --no-install wrangler d1 migrations apply dataline --remote
+      - bun x --no-install wrangler versions upload --tag "woodpecker-${CI_PIPELINE_NUMBER}" --message "${CI_COMMIT_SHA}"
+      - bun x --no-install wrangler versions deploy --version-tag "woodpecker-${CI_PIPELINE_NUMBER}@100%" --yes --message "${CI_COMMIT_SHA}"

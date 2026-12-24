@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Compile Include="Platform.fs" />
+    <Compile Include="Store.fs" />
+    <Compile Include="Outbound.fs" />
+    <Compile Include="Access.fs" />
+    <Compile Include="Main.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dataline.Worker.Core/Dataline.Worker.Core.fsproj" />
+  </ItemGroup>
+</Project>

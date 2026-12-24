@@ -1,0 +1,13 @@
+{
+  "name": "dataline-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "dotnet fable src/Dataline.Worker -o dist --silent",
+    "test": "bun test tests/worker --timeout 60000"
+  },
+  "devDependencies": {
+    "wrangler": "4.162.0"
+  },
+  "trustedDependencies": []
+}
