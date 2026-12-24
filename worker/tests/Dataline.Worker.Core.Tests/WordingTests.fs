@@ -48,6 +48,7 @@ let private boxes = [ "Restart"; "Check the cable"; "router"; "modem"; "Wi‑Fi"
 [<InlineData("noHealthyBaseline")>]
 [<InlineData("routerNeverAnswered")>]
 [<InlineData("ispEdgeUnknown")>]
+[<InlineData("notEnoughEvidence")>]
 [<InlineData("none")>]
 let ``an unclear cause never suggests a box`` (name: string) =
     let why =
@@ -56,6 +57,7 @@ let ``an unclear cause never suggests a box`` (name: string) =
         | "noHealthyBaseline" -> Some NoHealthyBaseline
         | "routerNeverAnswered" -> Some RouterNeverAnswered
         | "ispEdgeUnknown" -> Some IspEdgeUnknown
+        | "notEnoughEvidence" -> Some NotEnoughEvidence
         | _ -> None
 
     let suggested =
@@ -117,13 +119,15 @@ let ``wifiOrRouter names both and starts with the router's lights`` () =
 [<InlineData("routerNeverAnswered", "ignores dataline's checks even when all is well")>]
 [<InlineData("ispEdgeUnknown", "can't be told apart")>]
 [<InlineData("vpn", "A VPN hid the path")>]
+[<InlineData("notEnoughEvidence", "worked earlier in the call")>]
 let ``each undetermined reason says what it means`` (name: string) (expected: string) =
     let why =
         match name with
         | "noHealthyBaseline" -> NoHealthyBaseline
         | "routerNeverAnswered" -> RouterNeverAnswered
         | "ispEdgeUnknown" -> IspEdgeUnknown
-        | _ -> VpnOn
+        | "vpn" -> VpnOn
+        | _ -> NotEnoughEvidence
 
     let drop = incident (Undetermined(Some why))
     Assert.Contains(expected, reason (call [ drop ]) Unclear [ drop ])

@@ -67,6 +67,7 @@ let ``open calls and missing measurements are allowed`` () =
 [<InlineData("routerNeverAnswered")>]
 [<InlineData("ispEdgeUnknown")>]
 [<InlineData("vpn")>]
+[<InlineData("notEnoughEvidence")>]
 let ``each undetermined reason parses and is kept`` (reason: string) =
     let body =
         contractBody.Replace(

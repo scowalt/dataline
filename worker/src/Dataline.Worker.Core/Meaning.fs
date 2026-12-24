@@ -75,6 +75,11 @@ let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
             "The call started with the connection already down, so dataline had nothing working to compare with."
     | Undetermined(Some RouterNeverAnswered) ->
         unclear Untold KeepTimes "The router ignores dataline's checks even when all is well, so its silence says nothing."
+    | Undetermined(Some NotEnoughEvidence) ->
+        unclear
+            Untold
+            KeepTimes
+            "The connection worked earlier in the call, but the drop was too short or the signs too mixed to name a part."
     | Undetermined None -> unclear Untold KeepTimes "dataline couldn't tell which part failed."
 
 let label (blame: Blame) =

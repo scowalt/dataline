@@ -1,7 +1,7 @@
 export type Culprit =
   | { kind: "wifi" | "wifiOrRouter" | "router" | "isp" }
   | { kind: "modemOrLine"; homeBoxAnswered: boolean | null }
-  | { kind: "undetermined"; reason: "noHealthyBaseline" | "routerNeverAnswered" | "ispEdgeUnknown" | "vpn" };
+  | { kind: "undetermined"; reason: "noHealthyBaseline" | "routerNeverAnswered" | "ispEdgeUnknown" | "vpn" | "notEnoughEvidence" };
 
 export type Drop = { at: number; seconds: number; culprit: Culprit; kind?: "outage" | "degraded"; linkLost?: boolean | null; link?: "wifi" | "wired" | "other" };
 

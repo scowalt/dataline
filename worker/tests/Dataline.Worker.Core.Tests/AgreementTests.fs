@@ -21,6 +21,7 @@ let private culprits =
       Undetermined(Some RouterNeverAnswered)
       Undetermined(Some IspEdgeUnknown)
       Undetermined(Some VpnOn)
+      Undetermined(Some NotEnoughEvidence)
       Undetermined None ]
 
 let private connections = [ Wifi; Wired; OtherConnection ]
@@ -322,8 +323,14 @@ let ``two calls behind a VPN lead to turning it off`` () =
 [<Theory>]
 [<InlineData("noHealthyBaseline", "already down")>]
 [<InlineData("routerNeverAnswered", "its silence says nothing")>]
+[<InlineData("notEnoughEvidence", "too short or the signs too mixed")>]
 let ``the overview says what couldn't be told`` (reason: string) (said: string) =
-    let why = if reason = "vpn" then VpnOn elif reason = "noHealthyBaseline" then NoHealthyBaseline else RouterNeverAnswered
+    let why =
+        match reason with
+        | "noHealthyBaseline" -> NoHealthyBaseline
+        | "routerNeverAnswered" -> RouterNeverAnswered
+        | _ -> NotEnoughEvidence
+
     let overview = overviewPage (List.replicate 3 (call [ incident (Undetermined(Some why)) ]))
     Assert.Contains(said, overview)
     Assert.DoesNotContain("points past the router", overview)
