@@ -210,7 +210,7 @@ public struct CallReport: Encodable, Sendable, Equatable {
 
     init(record: CallRecord, appVersion: String, limits: Limits, incidents: [Incident]) {
         let addresses = SentAddresses(publicAddress: record.publicAddress)
-        let path = record.incidents.first?.path ?? record.path
+        let path = (record.incidents.first { !$0.path.isPhoneHotspot } ?? record.incidents.first)?.path ?? record.path
         self.appVersion = String(appVersion.prefix(64))
         startedAt = record.start
         endedAt = record.end

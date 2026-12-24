@@ -41,6 +41,8 @@ The failed part is the first one past everything that still works. Each part is 
 
 "Clearly" is a Fisher exact test. When the evidence can't separate two parts, the answer names both or says what isn't known. An outage usually gets its name after 5 seconds, and a shorter one stays unnamed.
 
+A drop that starts while the Mac is on a phone's hotspot says nothing about the home, so it is never put on a home part: the screen says the phone's connection is the trouble, and the report says `phoneHotspot`. The network counts as a hotspot when macOS marks it expensive or its router address is in 172.20.10.0/28, which iPhones use. A drop that started at home keeps its cause when the Mac then moves to the hotspot, and the gap while it switches, up to 15 seconds, isn't a drop of its own.
+
 When everything from the router outward fails:
 
 - Wi‑Fi, if the signal fell (15 dB, or 8 dB to below -75 dBm), the noise rose 10 dB, or the router still answers some pings while the link rate is at a quarter of its usual value. If the call was never healthy, a signal below -75 dBm is enough while the router still answers some pings.

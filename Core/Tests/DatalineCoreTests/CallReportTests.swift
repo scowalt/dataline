@@ -149,6 +149,7 @@ private func shape(_ value: Any) -> String {
         (.undetermined(.routerNeverAnswered), #""undetermined","reason":"routerNeverAnswered""#, "null"),
         (.undetermined(.ispEdgeUnknown), #""undetermined","reason":"ispEdgeUnknown""#, "null"),
         (.undetermined(.vpn), #""undetermined","reason":"vpn""#, "null"),
+        (.undetermined(.phoneHotspot), #""undetermined","reason":"phoneHotspot""#, "null"),
     ])
     func sendsEveryCulpritAsTheContractNamesIt(culprit: Culprit, kindAndReason: String, homeBoxAnswered: String) throws {
         var record = exampleRecord()

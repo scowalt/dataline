@@ -49,13 +49,20 @@ public struct PathMap: Sendable, Equatable, Codable {
     public var ispEdge: Edge?
     public var internet: [String]
     public var answeredWhileHealthy: Set<Leg>
+    public var isPhoneHotspot: Bool
 
-    public init(router: String?, homeBox: String?, ispEdge: Edge?, internet: [String], answeredWhileHealthy: Set<Leg> = []) {
+    public init(router: String?, homeBox: String?, ispEdge: Edge?, internet: [String], answeredWhileHealthy: Set<Leg> = [], isPhoneHotspot: Bool = false) {
         self.router = router
         self.homeBox = homeBox
         self.ispEdge = ispEdge
         self.internet = internet
         self.answeredWhileHealthy = answeredWhileHealthy
+        self.isPhoneHotspot = isPhoneHotspot
+    }
+
+    public static func isPhoneHotspot(gateway: String?, isExpensive: Bool) -> Bool {
+        let octets = gateway?.split(separator: ".").compactMap { UInt8($0) } ?? []
+        return isExpensive || (octets.count == 4 && octets.starts(with: [172, 20, 10]) && octets[3] < 16)
     }
 
     public init(gateway: String?, hops: [TraceHop], modemAnswered: Bool, internet: [String]) {

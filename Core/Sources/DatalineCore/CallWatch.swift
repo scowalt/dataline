@@ -11,6 +11,7 @@ public struct CallWatch: Sendable {
     static let gapSeconds = 5.0
     static let wakingSeconds = 30.0
     static let healthyBeats = 600
+    static let switchingSeconds = 15.0
 
     private enum Open: Sendable {
         case outage(Outage)
@@ -37,6 +38,7 @@ public struct CallWatch: Sendable {
     private var window: [GradedBeat] = []
     private var badSeconds: [Date] = []
     private var silentStreak: [Beat] = []
+    private var pathBeforeSilence: PathMap?
     private var poorStreak = 0
     private var onCable = false
     private var internetHasAnswered = false
@@ -71,6 +73,7 @@ public struct CallWatch: Sendable {
             return
         }
         silentStreak = beat.internetSilent ? silentStreak + [beat] : []
+        if silentStreak.count == 1 { pathBeforeSilence = path }
         if let wokeAt, beat.internetSilent, beat.time.timeIntervalSince(wokeAt) < Self.wakingSeconds { return }
         wokeAt = nil
         if silentStreak.count >= Self.silentBeatsToOpen {
@@ -86,6 +89,7 @@ public struct CallWatch: Sendable {
     }
 
     public mutating func use(_ newPath: PathMap) {
+        if newPath.isPhoneHotspot, !path.isPhoneHotspot { forgetTheSwitch() }
         var updated = newPath
         if newPath.router == path.router {
             updated.answeredWhileHealthy.formUnion(path.answeredWhileHealthy.filter { leg in
@@ -96,11 +100,26 @@ public struct CallWatch: Sendable {
                 outage.moveToAnotherNetwork()
                 open = .outage(outage)
             }
+            if case .degraded(let degradation) = open, newPath.isPhoneHotspot != path.isPhoneHotspot {
+                close(at: degradation.end)
+            }
             healthy = []
             grader = SecondGrader()
             forgetWindow()
         }
         path = updated
+    }
+
+    private mutating func forgetTheSwitch() {
+        var silence = silentStreak
+        if case .outage = open, let incident = incidents.last { silence = incident.beats.filter { $0.time >= incident.start } }
+        guard let began = silence.first?.time, let left = silence.firstIndex(where: { !$0.link.isJoined }), left < Self.silentBeatsToOpen,
+              let now = history.last?.time, now.timeIntervalSince(began) <= Self.switchingSeconds else { return }
+        if case .outage = open {
+            incidents.removeLast()
+            open = nil
+        }
+        silentStreak = []
     }
 
     public mutating func end(at time: Date) {
@@ -171,21 +190,22 @@ public struct CallWatch: Sendable {
         silentStreak = []
     }
 
-    private mutating func openIncident(_ kind: Incident.Kind, start: Date, culprit: Culprit) {
+    private mutating func openIncident(_ kind: Incident.Kind, start: Date, culprit: Culprit, on network: PathMap) {
         incidentBeganBeforeAnyAnswer = !internetHasAnswered
         incidents.append(Incident(
             kind: kind,
             start: start,
             end: nil,
-            culprit: named(culprit),
-            path: path,
+            culprit: named(culprit, on: network),
+            path: network,
             beats: history.filter { start.timeIntervalSince($0.time) <= Self.leadInSeconds },
             traces: []
         ))
     }
 
-    private func named(_ culprit: Culprit) -> Culprit {
-        culprit == .undetermined(.notEnoughEvidence) && incidentBeganBeforeAnyAnswer ? .undetermined(.noHealthyBaseline) : culprit
+    private func named(_ culprit: Culprit, on network: PathMap) -> Culprit {
+        if network.isPhoneHotspot { return .undetermined(.phoneHotspot) }
+        return culprit == .undetermined(.notEnoughEvidence) && incidentBeganBeforeAnyAnswer ? .undetermined(.noHealthyBaseline) : culprit
     }
 
     private mutating func openOutage() {
@@ -199,7 +219,8 @@ public struct CallWatch: Sendable {
         }
         var outage = Outage(usual: usual, before: lead, duringTrouble: interrupted, onCable: onCable)
         for beat in silentStreak { outage.add(beat) }
-        openIncident(.outage, start: began, culprit: outage.culprit)
+        let atStart = pathBeforeSilence.map { $0.isPhoneHotspot == path.isPhoneHotspot ? path : $0 } ?? path
+        openIncident(.outage, start: began, culprit: outage.culprit, on: atStart)
         open = .outage(outage)
         silentStreak = []
         forgetWindow()
@@ -219,7 +240,7 @@ public struct CallWatch: Sendable {
         if beat.internetSilent {
             outage.relapse()
             if incidents[incidents.count - 1].path.router == path.router { outage.add(beat) }
-            incidents[incidents.count - 1].culprit = named(outage.culprit)
+            incidents[incidents.count - 1].culprit = named(outage.culprit, on: incidents[incidents.count - 1].path)
         } else {
             outage.recover(with: beat, onSameNetwork: incidents[incidents.count - 1].path.router == path.router)
         }
@@ -255,7 +276,7 @@ public struct CallWatch: Sendable {
         var degradation = Degradation(usual: usual, before: history.filter { $0.time < poor.first }, poor: poor, onCable: onCable)
         for graded in window where graded.beat.time >= poor.first { degradation.add(graded) }
         degradation.judge()
-        openIncident(.degraded, start: poor.first, culprit: degradation.culprit)
+        openIncident(.degraded, start: poor.first, culprit: degradation.culprit, on: path)
         open = .degraded(degradation)
     }
 
@@ -269,7 +290,7 @@ public struct CallWatch: Sendable {
         var degradation = degradation
         let poor = badSeconds.count >= Evidence.fewestBadReplies ? PoorSpell(window) : nil
         if incidents[incidents.count - 1].path.router == path.router { degradation.addAndJudge(graded, poor: poor) }
-        incidents[incidents.count - 1].culprit = named(degradation.culprit)
+        incidents[incidents.count - 1].culprit = named(degradation.culprit, on: incidents[incidents.count - 1].path)
         if let poor {
             degradation.end = max(poor.last, degradation.end)
             degradation.quietBeats = 0

@@ -7,6 +7,7 @@ public enum Culprit: Sendable, Equatable, Codable {
         case routerNeverAnswered
         case ispEdgeUnknown
         case vpn
+        case phoneHotspot
     }
 
     case wifi

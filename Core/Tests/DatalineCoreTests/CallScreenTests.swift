@@ -198,6 +198,16 @@ private let wordings = [
         after: "dataline couldn't tell where past your router the trouble was."
     ),
     Wording(
+        name: "phone's hotspot",
+        culprit: .undetermined(.phoneHotspot),
+        outage: "Your phone's connection is the trouble: nothing is getting through your hotspot.",
+        degraded: "Your phone's connection is the trouble: it's too slow for video.",
+        firstStep: "Move your phone to where its signal is better.",
+        chain: [ChainLink(.device, .ok), ChainLink(.internet, .broken)],
+        after: "You were on your phone's hotspot, so your phone's connection was the trouble.",
+        hotspot: "Or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call."
+    ),
+    Wording(
         name: "VPN",
         culprit: .undetermined(.vpn),
         outage: "A VPN hides the path, so dataline can't tell where the trouble is.",
@@ -269,6 +279,26 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         #expect(degraded.rows.map(\.duration) == ["1 min", "1 h"])
     }
 
+    @Test(arguments: [Culprit.isp, .wifi, .wifiOrRouter, .router, .modemOrLine(homeBoxAnswered: true), .undetermined(.notEnoughEvidence)])
+    func aHomeDropSeenFromTheHotspotNeverSaysToTurnItOn(culprit: Culprit) {
+        var call = record([(.outage, culprit, 100, nil)], end: nil)
+        call.path.isPhoneHotspot = true
+        guard case .during(let drop) = CallScreen(call: call, report: .waiting) else { Issue.record("expected a drop"); return }
+        #expect(drop.explanation == "Your home internet dropped. You're on your phone's hotspot now.")
+        #expect(drop.firstStep == nil)
+        #expect(drop.hotspotStep == "If nothing comes back, move your phone to where its signal is better, or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call.")
+        #expect(drop.culprit == culprit)
+    }
+
+    @Test func aHomeDropKeepsItsCauseBesideAHotspotDrop() {
+        let both = record([(.outage, .isp, 100, 193), (.outage, .undetermined(.phoneHotspot), 300, 312)], end: 600)
+        guard case .after(let summary, _) = CallScreen(call: both, report: .sent) else { Issue.record("expected a summary"); return }
+        #expect(summary.cause == "The trouble looks to be past your router. On your phone's hotspot, your phone's connection was the trouble.")
+        let only = record([(.outage, .undetermined(.phoneHotspot), 100, 193), (.degraded, .undetermined(.phoneHotspot), 300, 405)], end: 600)
+        guard case .after(let phone, _) = CallScreen(call: only, report: .sent) else { Issue.record("expected a summary"); return }
+        #expect(phone.cause == "You were on your phone's hotspot, so your phone's connection was the trouble.")
+    }
+
     @Test func onlyAnAcceptedReportIsSaidToHaveArrived() {
         #expect(ReportStatus.sent.sentence(sharingWith: "Sam") == "Sam has the report and will help with what to try.")
         for status in [ReportStatus.waiting, .rejected, .linkRefused, .sharingOff] {
@@ -301,6 +331,8 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
             .routerRestart: "Your router seems to have restarted or lost power.",
             .routerOnCable: "Your router stopped answering.",
             .cableLost: "Your Mac lost its wired connection.",
+            .phoneHotspot: named("phone's hotspot"),
+            .movedToHotspot: "Your home internet dropped. You're on your phone's hotspot now.",
             .cantTellYet: "dataline can't tell yet where the trouble is.",
         ]
         guard let text = expected[sample] else { return }
@@ -343,6 +375,14 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         #expect(shown([(5, .isp), (20, unknown)], at: [20, 27, 28]) == [.isp, .isp, unknown])
         #expect(shown([(5, .wifi), (20, .router)], at: [27, 28]) == [.wifi, .router])
         #expect(shown([(5, .wifi), (20, .router), (25, .isp)], at: [28, 32, 33]) == [.wifi, .wifi, .isp])
+    }
+
+    @Test func movingToTheHotspotShowsAtOnce() {
+        var steady = SteadyDrop(drop(.router))
+        var moved = drop(.router)
+        moved.isOnHotspot = true
+        steady.take(moved, at: at(103))
+        #expect(steady.drop(at: at(103)).isOnHotspot)
     }
 
     @Test func aNewDropStartsFresh() {

@@ -53,7 +53,7 @@ public actor CallMonitor {
         defer { interfaces.cancel() }
 
         let start = Date()
-        watch = CallWatch(app: app, start: start, path: await Self.learnPath())
+        watch = CallWatch(app: app, start: start, path: await learnPath())
         learnedAt = .now
         let lookup = Task {
             if let found = await Probes.lookUpProvider() { identify(found.provider, publicAddress: found.publicAddress) }
@@ -115,7 +115,7 @@ public actor CallMonitor {
             && ContinuousClock.now - learnedAt >= Self.relearnInterval
         guard gateway != path.router || incomplete else { return }
         if gateway != path.router { notes.changeNetwork() }
-        let learned = await Self.learnPath()
+        let learned = await learnPath()
         learnedAt = .now
         watch?.use(learned)
     }
@@ -171,15 +171,17 @@ public actor CallMonitor {
         ))
     }
 
-    private static func learnPath() async -> PathMap {
+    private func learnPath() async -> PathMap {
         let router = Gateway.defaultIPv4()
         let internet = Probes.internetAddresses
-        guard Interfaces.route() != .vpn else {
-            return PathMap(router: router, homeBox: nil, ispEdge: nil, internet: internet)
+        var path = PathMap(router: router, homeBox: nil, ispEdge: nil, internet: internet)
+        if Interfaces.route() != .vpn {
+            async let trace = HopTrace.run(toward: internet[0])
+            async let modem = HopTrace.probe(PathMap.cableModemAddress)
+            path = await PathMap(gateway: router, hops: trace.hops, modemAnswered: modem?.expired == false, internet: internet)
         }
-        async let trace = HopTrace.run(toward: internet[0])
-        async let modem = HopTrace.probe(PathMap.cableModemAddress)
-        return await PathMap(gateway: router, hops: trace.hops, modemAnswered: modem?.expired == false, internet: internet)
+        path.isPhoneHotspot = PathMap.isPhoneHotspot(gateway: router, isExpensive: interfaces.currentPath.isExpensive)
+        return path
     }
 
     private static func echo(_ address: String?) async -> Reply {

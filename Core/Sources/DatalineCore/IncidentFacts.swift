@@ -4,7 +4,8 @@ extension Culprit {
     var canFollowALostConnection: Bool {
         switch self {
         case .wifi, .wifiOrRouter, .router: true
-        case .modemOrLine, .isp, .undetermined: false
+        case .modemOrLine, .isp: false
+        case .undetermined(let reason): reason == .phoneHotspot
         }
     }
 }
@@ -46,7 +47,8 @@ extension Incident {
         case .outage: start.addingTimeInterval(Double(Evidence.fewestBadReplies))
         case .degraded: end.map { $0.addingTimeInterval(1) } ?? .distantFuture
         }
-        switch beats.last(where: { $0.time < judged && $0.link.isJoined })?.link {
+        let lost = spell.first { !$0.link.isJoined && $0.time < judged }?.time
+        switch beats.last(where: { $0.time < lost ?? judged && $0.link.isJoined })?.link {
         case .wifi: return .wifi
         case .wired: return .wired
         case .disconnected, .off, nil: return nil

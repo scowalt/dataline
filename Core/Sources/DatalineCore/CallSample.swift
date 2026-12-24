@@ -21,6 +21,8 @@ public enum CallSample: String, CaseIterable, Sendable {
     case routerSilent
     case ispEdgeUnknown
     case vpn
+    case phoneHotspot
+    case movedToHotspot
     case sent
     case waiting
     case sentLong
@@ -60,6 +62,8 @@ public enum CallSample: String, CaseIterable, Sendable {
         case .routerSilent: (.undetermined(.routerNeverAnswered), Radio())
         case .ispEdgeUnknown: (.undetermined(.ispEdgeUnknown), Radio())
         case .vpn: (.undetermined(.vpn), Radio())
+        case .phoneHotspot: (.undetermined(.phoneHotspot), Radio())
+        case .movedToHotspot: (.isp, Radio())
         case .consent, .consentRefused, .before, .sent, .waiting, .sentLong, .paused, .refused: nil
         }
     }
@@ -68,7 +72,9 @@ public enum CallSample: String, CaseIterable, Sendable {
         guard let drop else { return nil }
         let now = Date()
         let incident = Self.incident(self == .slow ? .degraded : .outage, drop.culprit, drop.radio, from: now.addingTimeInterval(-40), to: nil)
-        return Self.record(start: now.addingTimeInterval(-600), end: nil, incidents: [incident])
+        var record = Self.record(start: now.addingTimeInterval(-600), end: nil, incidents: [incident])
+        record.path.isPhoneHotspot = self == .movedToHotspot || self == .phoneHotspot
+        return record
     }
 
     public var finished: CallRecord? {

@@ -115,6 +115,7 @@ enum Part: Hashable {
     case line
     case providerFirstMachine
     case provider
+    case phone
 }
 
 extension Culprit {

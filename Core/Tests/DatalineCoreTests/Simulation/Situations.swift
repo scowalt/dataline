@@ -235,7 +235,7 @@ extension Situation {
             let on = off + random.between(5...20)
             let end = hotspot ? on : on + random.between(40...100)
             let part = edgeDown ? Part.providerFirstMachine : .provider
-            return Plan(length: end + 90, troubles: [Trouble(part: part, seconds: from..<end)], hotspotFrom: hotspot ? on : nil) { second, _ in
+            return Plan(length: end + 90, troubles: [Trouble(part: part, seconds: from..<end)], moves: hotspot ? [on: hotspotPath] : [:]) { second, _ in
                 var home = Home.healthy
                 if (from..<end).contains(second) {
                     home.provider = .dead
@@ -535,5 +535,5 @@ extension Situation {
         providerOutage("Provider outage for 3 or 4 s", path: modemPath, answer: .named(["undetermined(notEnoughEvidence)"], atLeast: 0.95), lasting: 3...4),
     ]
 
-    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines + lastingChanges + turnedOff + networkGone + tooLittleToSay
+    static let all = routerFaults + wifiFaults + modemAndLineFaults + providerFaults + nothingWrong + poorBaselines + lastingChanges + turnedOff + networkGone + tooLittleToSay + onHotspots + movingToHotspots + pulledCables
 }

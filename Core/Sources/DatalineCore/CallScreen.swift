@@ -35,26 +35,33 @@ public struct Drop: Sendable, Equatable {
     public var link: Medium?
     public var linkLost: Bool?
     public var signalWasWeak: Bool?
+    public var isOnHotspot: Bool
 
-    public init(kind: Incident.Kind, culprit: Culprit, start: Date, link: Medium? = .wifi, linkLost: Bool? = false, signalWasWeak: Bool? = false) {
+    public init(kind: Incident.Kind, culprit: Culprit, start: Date, link: Medium? = .wifi, linkLost: Bool? = false, signalWasWeak: Bool? = false, isOnHotspot: Bool = false) {
         self.kind = kind
         self.culprit = culprit
         self.start = start
         self.link = link
         self.linkLost = linkLost
         self.signalWasWeak = signalWasWeak
+        self.isOnHotspot = isOnHotspot
     }
 
-    init(_ incident: Incident, onCall medium: Medium?) {
+    init(_ incident: Incident, onCall medium: Medium?, isOnHotspot: Bool = false) {
         self.init(
             kind: incident.kind,
             culprit: incident.culprit,
             start: incident.start,
             link: incident.medium ?? medium,
             linkLost: incident.linkLost,
-            signalWasWeak: incident.signalWasWeak
+            signalWasWeak: incident.signalWasWeak,
+            isOnHotspot: isOnHotspot
         )
     }
+
+    var wasOnHotspot: Bool { culprit == .undetermined(.phoneHotspot) }
+
+    private var movedToHotspot: Bool { isOnHotspot && !wasOnHotspot }
 
     var lostCable: Bool { culprit == .router && link == .wired && linkLost != false }
 
@@ -78,6 +85,9 @@ public struct Drop: Sendable, Equatable {
 
     public var explanation: String {
         let slow = kind == .degraded
+        if movedToHotspot {
+            return slow ? "Your home internet was too slow. You're on your phone's hotspot now." : "Your home internet dropped. You're on your phone's hotspot now."
+        }
         if lostCable { return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection." }
         if routerRestarted { return "Your router seems to have restarted or lost power." }
         return switch culprit {
@@ -109,20 +119,28 @@ public struct Drop: Sendable, Equatable {
             "Your router answers, but dataline can't tell where past it the trouble is."
         case .undetermined(.vpn):
             "A VPN hides the path, so dataline can't tell where the trouble is."
+        case .undetermined(.phoneHotspot):
+            slow ? "Your phone's connection is the trouble: it's too slow for video." : "Your phone's connection is the trouble: nothing is getting through your hotspot."
         }
     }
 
     public var firstStep: String? {
+        if movedToHotspot { return nil }
         if lostCable { return "Check the network cable first: unplug it, plug it back in, and see that your router has power." }
         if routerRestarted { return "Check that your router has power, and give it a few minutes." }
         return switch culprit {
         case .wifi: "Move closer to your router."
         case .undetermined(.vpn): "Turn off your VPN."
+        case .undetermined(.phoneHotspot): "Move your phone to where its signal is better."
         default: nil
         }
     }
 
     public var hotspotStep: String {
+        if movedToHotspot {
+            return "If nothing comes back, move your phone to where its signal is better, or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call."
+        }
+        if wasOnHotspot { return "Or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call." }
         let step = "on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
         if routerRestarted { return "Meanwhile, turn \(step)" }
         return firstStep == nil ? "Turn \(step)" : "Still stuck? Turn \(step)"
@@ -130,6 +148,8 @@ public struct Drop: Sendable, Equatable {
 
     public var chain: [ChainLink] {
         switch culprit {
+        case .undetermined(.phoneHotspot):
+            [ChainLink(.device, .ok), ChainLink(.internet, .broken)]
         case .wifi, .wifiOrRouter, .router:
             [ChainLink(.device, .ok), ChainLink(.router, .broken), ChainLink(.internet, .unchecked)]
         case .modemOrLine, .isp, .undetermined(.ispEdgeUnknown):
@@ -155,6 +175,7 @@ public struct Drop: Sendable, Equatable {
         case .undetermined(.routerNeverAnswered): "Your router doesn't answer dataline's checks, so dataline couldn't tell where the trouble was."
         case .undetermined(.ispEdgeUnknown): "dataline couldn't tell where past your router the trouble was."
         case .undetermined(.vpn): "A VPN hid the path, so dataline couldn't tell where the trouble was."
+        case .undetermined(.phoneHotspot): "You were on your phone's hotspot, so your phone's connection was the trouble."
         }
     }
 
@@ -182,7 +203,7 @@ public struct SteadyDrop: Sendable, Equatable {
 
     public mutating func take(_ drop: Drop, at now: Date) {
         shown = self.drop(at: now)
-        if drop.start != shown.start || drop.kind != shown.kind || drop.detail > shown.detail {
+        if drop.start != shown.start || drop.kind != shown.kind || drop.detail > shown.detail || drop.isOnHotspot != shown.isOnHotspot {
             shown = drop
             waiting = nil
         } else if drop == shown {
@@ -241,6 +262,13 @@ public struct CallSummary: Sendable, Equatable {
     }
 
     public var cause: String {
+        let home = drops.filter { !$0.wasOnHotspot }
+        if home.isEmpty { return drops.first?.cause ?? "" }
+        let cause = Self.shared(by: home)
+        return home.count == drops.count ? cause : "\(cause) On your phone's hotspot, your phone's connection was the trouble."
+    }
+
+    private static func shared(by drops: [Drop]) -> String {
         let sentences = Set(drops.map(\.cause))
         if sentences.count == 1, let only = sentences.first { return only }
         let unplaced = drops.contains { if case .undetermined = $0.culprit { true } else { false } }
@@ -255,7 +283,7 @@ public enum CallScreen: Sendable, Equatable {
     public init?(call: CallRecord, report: ReportStatus) {
         guard let end = call.end else {
             guard let open = call.incidents.last, open.end == nil else { return nil }
-            self = .during(Drop(open, onCall: call.medium))
+            self = .during(Drop(open, onCall: call.medium, isOnHotspot: call.path.isPhoneHotspot))
             return
         }
         guard !call.incidents.isEmpty else { return nil }
