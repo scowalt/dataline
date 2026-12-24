@@ -17,6 +17,12 @@ extension Incident {
         beats.filter { beat in beat.time >= start && end.map { beat.time <= $0 } ?? true }
     }
 
+    private var gradedSpell: [GradedBeat] {
+        var grader = SecondGrader()
+        let graded = beats.map { grader.grade($0) }
+        return graded.filter { graded in graded.beat.time >= start && end.map { graded.beat.time <= $0 } ?? true }
+    }
+
     private var healthyLead: [Beat] {
         beats.filter { $0.time < start && $0.link.isJoined && !$0.internetSilent }
     }
@@ -29,9 +35,8 @@ extension Incident {
             guard let cut = spell.firstIndex(where: { !$0.link.isJoined }) else { return false }
             return cut < Evidence.fewestBadReplies && culprit.canFollowALostConnection
         case .degraded:
-            let usual = Usual(healthyLead, orDelaysFrom: [])
             let dropped = spell.count { !$0.link.isJoined }
-            let wholeBad = spell.count { $0.link.isJoined && usual.internetBad(in: $0).allSatisfy(\.self) }
+            let wholeBad = gradedSpell.count { $0.beat.link.isJoined && $0.isWhollyBad }
             return dropped > wholeBad && culprit.canFollowALostConnection
         }
     }
@@ -50,8 +55,7 @@ extension Incident {
 
     var signalWasWeak: Bool? {
         let lead = healthyLead
-        let usual = Usual(lead, orDelaysFrom: [])
-        var readings = spell.filter { usual.internetBad(in: $0).contains(true) }.compactMap(\.link.reading)
+        var readings = gradedSpell.filter(\.isBad).compactMap(\.beat.link.reading)
         if readings.isEmpty {
             let cut = spell.first { !$0.link.isJoined }?.time ?? start
             readings = beats.filter { $0.time < cut }.compactMap(\.link.reading).suffix(CallWatch.silentBeatsToOpen)

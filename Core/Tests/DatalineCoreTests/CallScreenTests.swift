@@ -13,14 +13,15 @@ private func at(_ second: Int) -> Date { callStart.addingTimeInterval(Double(sec
 struct Wording: Sendable, CustomTestStringConvertible {
     var name: String
     var culprit: Culprit
-    var link: Medium = .wifi
-    var linkLost = false
+    var link: Medium? = .wifi
+    var linkLost: Bool? = false
     var weak: Bool? = false
     var outage: String
     var degraded: String
     var firstStep: String?
     var chain: [ChainLink]
     var after: String
+    var hotspot: String? = nil
 
     var testDescription: String { name }
 
@@ -30,6 +31,9 @@ struct Wording: Sendable, CustomTestStringConvertible {
 }
 
 private let moveCloser = "Move closer to your router."
+private let checkCable = "Check the network cable first: unplug it, plug it back in, and see that your router has power."
+private let checkPower = "Check that your router has power, and give it a few minutes."
+private let meanwhile = "Meanwhile, turn on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
 private let pastOnWiFi = "Your router answers, but the internet past it doesn't."
 private let slowPast = "Your router answers, but the internet past it is too slow."
 private let pastRouter = "The trouble looks to be past your router."
@@ -68,7 +72,7 @@ private let wordings = [
         name: "lost on a strong signal",
         culprit: .wifiOrRouter,
         linkLost: true,
-        outage: "Your Mac lost its Wi‑Fi although the signal was strong. Your router may have restarted, or the Wi‑Fi itself failed.",
+        outage: "Your Mac lost its Wi‑Fi although the signal was strong. Your router may be restarting, or the Wi‑Fi itself failed.",
         degraded: "Your Mac keeps losing its Wi‑Fi although the signal is strong. It may be your router, or the Wi‑Fi itself.",
         chain: routerBroken,
         after: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
@@ -92,12 +96,56 @@ private let wordings = [
         after: "Your Mac stayed on Wi‑Fi but couldn't get through your router, so it was your router or the Wi‑Fi itself."
     ),
     Wording(
-        name: "router",
+        name: "router whose Wi-Fi network disappeared",
         culprit: .router,
+        linkLost: true,
+        outage: "Your router seems to have restarted or lost power.",
+        degraded: "Your router seems to have restarted or lost power.",
+        firstStep: checkPower,
+        chain: routerBroken,
+        after: "Your router seems to have restarted or lost power.",
+        hotspot: meanwhile
+    ),
+    Wording(
+        name: "router on Wi-Fi after some seconds of silence",
+        culprit: .router,
+        outage: "Your router seems to have restarted or lost power.",
+        degraded: "Your router seems to have restarted or lost power.",
+        firstStep: checkPower,
+        chain: routerBroken,
+        after: "Your router seems to have restarted or lost power.",
+        hotspot: meanwhile
+    ),
+    Wording(
+        name: "router on no known connection",
+        culprit: .router,
+        link: nil,
+        linkLost: true,
         outage: "Your router stopped answering.",
         degraded: "Your router is answering too slowly.",
         chain: routerBroken,
         after: "The trouble was at your router."
+    ),
+    Wording(
+        name: "router that stays on the cable",
+        culprit: .router,
+        link: .wired,
+        outage: "Your router stopped answering.",
+        degraded: "Your router is answering too slowly.",
+        chain: routerBroken,
+        after: "The trouble was at your router."
+    ),
+    Wording(
+        name: "cable or router, not known which",
+        culprit: .router,
+        link: .wired,
+        linkLost: nil,
+        weak: nil,
+        outage: "Your Mac lost its wired connection.",
+        degraded: "Your Mac keeps losing its wired connection.",
+        firstStep: checkCable,
+        chain: routerBroken,
+        after: "Your Mac lost its wired connection, so check the cable first."
     ),
     Wording(
         name: "lost cable",
@@ -107,7 +155,7 @@ private let wordings = [
         weak: nil,
         outage: "Your Mac lost its wired connection.",
         degraded: "Your Mac keeps losing its wired connection.",
-        firstStep: "Check the network cable first: unplug it, plug it back in, and see that your router has power.",
+        firstStep: checkCable,
         chain: routerBroken,
         after: "Your Mac lost its wired connection, so check the cable first."
     ),
@@ -180,7 +228,7 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
             let drop = wording.drop(kind)
             #expect(drop.explanation == explanation)
             #expect(drop.firstStep == wording.firstStep)
-            #expect(drop.hotspotStep == (wording.firstStep == nil ? hotspot : "Still stuck? \(hotspot)"))
+            #expect(drop.hotspotStep == wording.hotspot ?? (wording.firstStep == nil ? hotspot : "Still stuck? \(hotspot)"))
             #expect(drop.chain == wording.chain)
             #expect(drop.headline(at: at(140)) == (kind == .outage ? "Your internet dropped 40 seconds ago" : "Your internet got too slow for video 40 seconds ago"))
         }
@@ -238,14 +286,20 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         #expect([0, 5, 59, 60, 125, 3600, 7300].map { Drop.ago($0) } == ["just now", "5 seconds ago", "59 seconds ago", "1 minute ago", "2 minutes ago", "1 hour ago", "2 hours ago"])
     }
 
+    private func named(_ name: String) -> String {
+        wordings.first { $0.name == name }!.outage
+    }
+
     @Test(arguments: CallSample.allCases)
     func everySampleShowsWhatItIsNamedFor(sample: CallSample) {
         let during = sample.live.flatMap { CallScreen(call: $0, report: .waiting) }
         let expected: [CallSample: String] = [
             .wifiWeak: "Your Wi‑Fi signal got too weak.",
             .wifiInterference: "Your Wi‑Fi had interference, so nothing is getting through.",
-            .wifiOrRouter: wordings[3].outage,
-            .wifiOrRouterConnected: wordings[5].outage,
+            .wifiOrRouter: named("lost on a strong signal"),
+            .wifiOrRouterConnected: named("router or Wi-Fi while connected"),
+            .routerRestart: "Your router seems to have restarted or lost power.",
+            .routerOnCable: "Your router stopped answering.",
             .cableLost: "Your Mac lost its wired connection.",
             .cantTellYet: "dataline can't tell yet where the trouble is.",
         ]

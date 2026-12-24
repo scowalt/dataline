@@ -8,7 +8,8 @@ public enum CallSample: String, CaseIterable, Sendable {
     case wifiInterference
     case wifiOrRouter
     case wifiOrRouterConnected
-    case router
+    case routerRestart
+    case routerOnCable
     case cableLost
     case modemAnswered
     case modemSilent
@@ -47,7 +48,8 @@ public enum CallSample: String, CaseIterable, Sendable {
         case .wifiInterference: (.wifi, Radio())
         case .wifiOrRouter: (.wifiOrRouter, Radio(lost: true))
         case .wifiOrRouterConnected: (.wifiOrRouter, Radio())
-        case .router: (.router, Radio())
+        case .routerRestart: (.router, Radio(lost: true))
+        case .routerOnCable: (.router, Radio(wired: true))
         case .cableLost: (.router, Radio(lost: true, wired: true))
         case .modemAnswered: (.modemOrLine(homeBoxAnswered: true), Radio())
         case .modemSilent: (.modemOrLine(homeBoxAnswered: false), Radio())

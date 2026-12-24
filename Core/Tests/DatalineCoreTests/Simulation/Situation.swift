@@ -27,26 +27,36 @@ struct Situation: Sendable, CustomTestStringConvertible {
     static let modemPath = PathMap(router: "192.168.1.1", homeBox: "192.168.100.1", ispEdge: .init(address: "203.0.113.1", ttl: 2), internet: ["1.1.1.1", "8.8.8.8"])
     static let hotspotPath = PathMap(router: "172.20.10.1", homeBox: nil, ispEdge: nil, internet: ["1.1.1.1", "8.8.8.8"])
 
-    func outcome(run: Int) -> Outcome {
+    static let callStart = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func call(run: Int, changing change: (Int, inout Home) -> Void = { _, _ in }, each observe: (CallWatch, Beat) -> Void) -> (watch: CallWatch, plan: Plan) {
         var random = SeededGenerator(name, run: run)
         let plan = plan(&random)
-        let start = Date(timeIntervalSince1970: 1_800_000_000)
-        var watch = CallWatch(app: "us.zoom.xos", start: start, path: path)
+        var watch = CallWatch(app: "us.zoom.xos", start: Self.callStart, path: path)
+        for second in 0..<plan.length where !plan.asleep.contains(second) {
+            if second == plan.hotspotFrom { watch.use(Self.hotspotPath) }
+            var home = plan.home(second, &random)
+            change(second, &home)
+            let beat = home.beat(at: Self.callStart + Double(second), path: watch.path, using: &random)
+            watch.add(beat)
+            observe(watch, beat)
+        }
+        watch.end(at: Self.callStart + Double(plan.length))
+        return (watch, plan)
+    }
+
+    func outcome(run: Int) -> Outcome {
+        let start = Self.callStart
         var shown: [Int: Set<String>] = [:]
         var parts: [Int: [Set<Part>]] = [:]
         var firstAnswer: Date?
-        for second in 0..<plan.length where !plan.asleep.contains(second) {
-            if second == plan.hotspotFrom { watch.use(Self.hotspotPath) }
-            let home = plan.home(second, &random)
-            let beat = home.beat(at: start + Double(second), path: watch.path, using: &random)
+        let (watch, plan) = call(run: run) { watch, beat in
             if firstAnswer == nil, beat.internet.contains(where: { $0.milliseconds != nil }) { firstAnswer = beat.time }
-            watch.add(beat)
             let count = watch.incidents.count
             if count > 0, watch.hasOpenIncident, let culprit = watch.incidents.last?.culprit, shown[count - 1, default: []].insert(culprit.label).inserted {
                 parts[count - 1, default: []].append(culprit.parts)
             }
         }
-        watch.end(at: start + Double(plan.length))
 
         let found = watch.incidents.enumerated().map { index, incident in
             let from = Int(incident.start.timeIntervalSince(start))

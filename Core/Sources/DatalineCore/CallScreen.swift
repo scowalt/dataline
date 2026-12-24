@@ -33,10 +33,10 @@ public struct Drop: Sendable, Equatable {
     public var culprit: Culprit
     public var start: Date
     public var link: Medium?
-    public var linkLost: Bool
+    public var linkLost: Bool?
     public var signalWasWeak: Bool?
 
-    public init(kind: Incident.Kind, culprit: Culprit, start: Date, link: Medium? = .wifi, linkLost: Bool = false, signalWasWeak: Bool? = false) {
+    public init(kind: Incident.Kind, culprit: Culprit, start: Date, link: Medium? = .wifi, linkLost: Bool? = false, signalWasWeak: Bool? = false) {
         self.kind = kind
         self.culprit = culprit
         self.start = start
@@ -51,12 +51,14 @@ public struct Drop: Sendable, Equatable {
             culprit: incident.culprit,
             start: incident.start,
             link: incident.medium ?? medium,
-            linkLost: incident.linkLost == true,
+            linkLost: incident.linkLost,
             signalWasWeak: incident.signalWasWeak
         )
     }
 
-    var lostCable: Bool { culprit == .router && linkLost }
+    var lostCable: Bool { culprit == .router && link == .wired && linkLost != false }
+
+    var routerRestarted: Bool { culprit == .router && link == .wifi }
 
     var detail: Int {
         switch culprit {
@@ -77,12 +79,13 @@ public struct Drop: Sendable, Equatable {
     public var explanation: String {
         let slow = kind == .degraded
         if lostCable { return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection." }
+        if routerRestarted { return "Your router seems to have restarted or lost power." }
         return switch culprit {
         case .wifi where signalWasWeak == true:
             slow ? "Your Wi‑Fi signal is too weak for video here." : "Your Wi‑Fi signal got too weak."
         case .wifi:
             slow ? "Your Wi‑Fi has interference, and video is struggling." : "Your Wi‑Fi had interference, so nothing is getting through."
-        case .wifiOrRouter where !linkLost:
+        case .wifiOrRouter where linkLost == false:
             slow
                 ? "Your Mac was on Wi‑Fi, but getting through your router was unreliable. It may be the router or the Wi‑Fi."
                 : "Your Mac was still on Wi‑Fi when nothing got through your router. It may be the router or the Wi‑Fi."
@@ -91,7 +94,7 @@ public struct Drop: Sendable, Equatable {
         case .wifiOrRouter:
             slow
                 ? "Your Mac keeps losing its Wi‑Fi although the signal is strong. It may be your router, or the Wi‑Fi itself."
-                : "Your Mac lost its Wi‑Fi although the signal was strong. Your router may have restarted, or the Wi‑Fi itself failed."
+                : "Your Mac lost its Wi‑Fi although the signal was strong. Your router may be restarting, or the Wi‑Fi itself failed."
         case .router:
             slow ? "Your router is answering too slowly." : "Your router stopped answering."
         case .modemOrLine, .isp:
@@ -111,6 +114,7 @@ public struct Drop: Sendable, Equatable {
 
     public var firstStep: String? {
         if lostCable { return "Check the network cable first: unplug it, plug it back in, and see that your router has power." }
+        if routerRestarted { return "Check that your router has power, and give it a few minutes." }
         return switch culprit {
         case .wifi: "Move closer to your router."
         case .undetermined(.vpn): "Turn off your VPN."
@@ -119,8 +123,9 @@ public struct Drop: Sendable, Equatable {
     }
 
     public var hotspotStep: String {
-        let step = "Turn on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
-        return firstStep == nil ? step : "Still stuck? \(step)"
+        let step = "on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
+        if routerRestarted { return "Meanwhile, turn \(step)" }
+        return firstStep == nil ? "Turn \(step)" : "Still stuck? Turn \(step)"
     }
 
     public var chain: [ChainLink] {
@@ -136,10 +141,11 @@ public struct Drop: Sendable, Equatable {
 
     var cause: String {
         if lostCable { return "Your Mac lost its wired connection, so check the cable first." }
+        if routerRestarted { return "Your router seems to have restarted or lost power." }
         return switch culprit {
         case .wifi where signalWasWeak == true: "Your Wi‑Fi signal was too weak."
         case .wifi: "Your Wi‑Fi had interference."
-        case .wifiOrRouter where !linkLost: "Your Mac stayed on Wi‑Fi but couldn't get through your router, so it was your router or the Wi‑Fi itself."
+        case .wifiOrRouter where linkLost == false: "Your Mac stayed on Wi‑Fi but couldn't get through your router, so it was your router or the Wi‑Fi itself."
         case .wifiOrRouter where signalWasWeak == true: "Your Mac lost its Wi‑Fi where the signal is weak, so it was your router or the weak signal."
         case .wifiOrRouter: "Your Mac lost its Wi‑Fi although the signal was strong, so it was your router or the Wi‑Fi itself."
         case .router: "The trouble was at your router."
