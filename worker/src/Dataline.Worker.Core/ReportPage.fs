@@ -194,6 +194,14 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
             let meaning = meaningOf report.Connection incident
             meaning.Blame, linkOf report.Connection incident, meaning.WhyUnclear)
 
+    let explain (blame: Blame) (incidents: Incident list) =
+        let why = el "p" [] [ text (reason report blame incidents) ]
+
+        if (meaningOf report.Connection incidents.Head).Fix = KeepPhoneInSignal then
+            [ why ]
+        else
+            [ why; chainPicture (chain report blame incidents) ]
+
     let explanation =
         match sections with
         | [] ->
@@ -202,9 +210,7 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
                 else "Nothing has dropped in what dataline has sent so far."
 
             [ el "p" [] [ text text_ ] ]
-        | [ (blame, _, _), incidents ] ->
-            [ el "p" [] [ text (reason report blame incidents) ]
-              chainPicture (chain report blame incidents) ]
+        | [ (blame, _, _), incidents ] -> explain blame incidents
         | several ->
             [ for (blame, _, _), incidents in several do
                   let at =
@@ -213,8 +219,7 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
                       |> String.concat ", "
 
                   yield el "h2" [] [ text $"{label blame} at {at}" ]
-                  yield el "p" [] [ text (reason report blame incidents) ]
-                  yield chainPicture (chain report blame incidents) ]
+                  yield! explain blame incidents ]
 
     let advice =
         match steps (fun instant -> clockTime (zone.At instant)) report.Connection report.Incidents with

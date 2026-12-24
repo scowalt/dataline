@@ -225,6 +225,11 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
             | OtherConnection -> "The router and the connection to the ISP"
 
         $"{kept} kept working {every}. The trouble was further along, in the ISP's own network."
+    | Unclear when
+        incidents
+        |> List.forall (fun incident -> (meaningOf report.Connection incident).Fix = KeepPhoneInSignal)
+        ->
+        hotspotWhy incidents.Length
     | Unclear ->
         let facts =
             match incidents with
@@ -397,8 +402,12 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
           Links = [ Unsure; Unsure; Unsure; Unsure ] }
 
 let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incidents: Incident list) =
+    let onHotspot, atHome =
+        incidents
+        |> List.partition (fun incident -> (meaningOf connection incident).Fix = KeepPhoneInSignal)
+
     let found =
-        incidents |> List.groupBy (fun incident -> (meaningOf connection incident).Fix)
+        atHome |> List.groupBy (fun incident -> (meaningOf connection incident).Fix)
 
     let chosen =
         match found |> List.filter (fun (fix, _) -> fix <> KeepTimes) with
@@ -419,4 +428,6 @@ let steps (clockTimeOf: Time.Instant -> string) (connection: Connection) (incide
         else
             atHand
 
-    once @ contact
+    let phone = if onHotspot.IsEmpty then [] else [ hotspotStep onHotspot.Length ]
+
+    once @ contact @ phone

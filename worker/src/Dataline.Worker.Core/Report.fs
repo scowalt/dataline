@@ -25,6 +25,7 @@ type UnclearReason =
     | IspEdgeUnknown
     | VpnOn
     | NotEnoughEvidence
+    | PhoneHotspot
 
 type Culprit =
     | WifiAtFault
@@ -106,7 +107,8 @@ let private unclearReasons =
       "routerNeverAnswered", RouterNeverAnswered
       "ispEdgeUnknown", IspEdgeUnknown
       "vpn", VpnOn
-      "notEnoughEvidence", NotEnoughEvidence ]
+      "notEnoughEvidence", NotEnoughEvidence
+      "phoneHotspot", PhoneHotspot ]
 
 let private nameIn (table: (string * 'a) list) (value: 'a) =
     table |> List.find (fun (_, known) -> known = value) |> fst

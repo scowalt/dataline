@@ -49,6 +49,7 @@ let private boxes = [ "Restart"; "Check the cable"; "router"; "modem"; "Wi‑Fi"
 [<InlineData("routerNeverAnswered")>]
 [<InlineData("ispEdgeUnknown")>]
 [<InlineData("notEnoughEvidence")>]
+[<InlineData("phoneHotspot")>]
 [<InlineData("none")>]
 let ``an unclear cause never suggests a box`` (name: string) =
     let why =
@@ -58,6 +59,7 @@ let ``an unclear cause never suggests a box`` (name: string) =
         | "routerNeverAnswered" -> Some RouterNeverAnswered
         | "ispEdgeUnknown" -> Some IspEdgeUnknown
         | "notEnoughEvidence" -> Some NotEnoughEvidence
+        | "phoneHotspot" -> Some PhoneHotspot
         | _ -> None
 
     let suggested =
@@ -125,7 +127,8 @@ let ``wifiOrRouter names both, then restarts, moves closer and only then tries a
 [<Theory>]
 [<InlineData("noHealthyBaseline", "already down")>]
 [<InlineData("routerNeverAnswered", "ignores dataline's checks even when all is well")>]
-[<InlineData("ispEdgeUnknown", "can't be told apart")>]
+[<InlineData("ispEdgeUnknown", "doesn't answer reliably enough to judge")>]
+[<InlineData("phoneHotspot", "says nothing about the home's internet")>]
 [<InlineData("vpn", "A VPN hid the path")>]
 [<InlineData("notEnoughEvidence", "worked earlier in the call")>]
 let ``each undetermined reason says what it means`` (name: string) (expected: string) =
@@ -135,6 +138,7 @@ let ``each undetermined reason says what it means`` (name: string) (expected: st
         | "routerNeverAnswered" -> RouterNeverAnswered
         | "ispEdgeUnknown" -> IspEdgeUnknown
         | "vpn" -> VpnOn
+        | "phoneHotspot" -> PhoneHotspot
         | _ -> NotEnoughEvidence
 
     let drop = incident (Undetermined(Some why))

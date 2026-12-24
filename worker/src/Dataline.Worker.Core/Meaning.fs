@@ -28,6 +28,7 @@ type Fix =
     | TurnVpnOff
     | NoteBeforeCall
     | KeepTimes
+    | KeepPhoneInSignal
 
 type Meaning =
     { Blame: Blame
@@ -47,6 +48,10 @@ let private unclear side fix why =
       Fix = fix
       WhyUnclear = Some why }
 
+let hotspotWhy (drops: int) =
+    let says = if drops = 1 then "this drop says" else "these drops say"
+    $"The Mac was on a phone's hotspot, so {says} nothing about the home's internet."
+
 let linkOf (callLink: Connection) (incident: Incident) = defaultArg incident.Link callLink
 
 let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
@@ -65,7 +70,7 @@ let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
         unclear
             PastRouter
             AskIsp
-            "The ISP's first machine never answered, so the modem, the line and the ISP can't be told apart."
+            "The ISP's first machine doesn't answer reliably enough to judge, so the modem, the line and the ISP can't be told apart."
     | Undetermined(Some VpnOn) ->
         unclear Untold TurnVpnOff "A VPN hid the path, so dataline couldn't see which part failed."
     | Undetermined(Some NoHealthyBaseline) ->
@@ -80,6 +85,7 @@ let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
             Untold
             KeepTimes
             "The connection worked earlier in the call, but the drop was too short or the signs too mixed to name a part."
+    | Undetermined(Some PhoneHotspot) -> unclear Untold KeepPhoneInSignal (hotspotWhy 1)
     | Undetermined None -> unclear Untold KeepTimes "dataline couldn't tell which part failed."
 
 let label (blame: Blame) =
@@ -117,6 +123,10 @@ let restartIfStillDropping =
     step "If it still drops, restart the router" restartRouter.Detail
 
 let private moveCloser = step "Move closer to the router for calls" "Fewer walls in between helps too."
+
+let hotspotStep (drops: int) =
+    let which = if drops = 1 then "this drop" else "these drops"
+    step $"Nothing to fix at home for {which}" "Keep the phone where its signal is good."
 
 let stepsFor (at: string option) (fix: Fix) : Step list =
     match fix with
@@ -159,3 +169,4 @@ let stepsFor (at: string option) (fix: Fix) : Step list =
               "Note whether the internet worked before the next call"
               "dataline needs to see it working to tell what stopped." ]
     | KeepTimes -> [ step "Nothing to change yet" "Keep the times below in case it keeps happening." ]
+    | KeepPhoneInSignal -> [ hotspotStep 1 ]

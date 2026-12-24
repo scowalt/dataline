@@ -22,6 +22,7 @@ let private culprits =
       Undetermined(Some IspEdgeUnknown)
       Undetermined(Some VpnOn)
       Undetermined(Some NotEnoughEvidence)
+      Undetermined(Some PhoneHotspot)
       Undetermined None ]
 
 let private connections = [ Wifi; Wired; OtherConnection ]
@@ -50,6 +51,11 @@ let private inner (pattern: string) (html: string) =
 let private stepTitles = inner @"<li><div><b>(.*?)</b>"
 let private paragraphs = inner @"<p>(.*?)</p>"
 
+let private singular (line: string) =
+    line.Replace("for these drops", "for this drop").Replace("these drops say", "this drop says")
+
+let private onPhone = "Nothing to fix at home for this drop"
+
 let private contactsIsp (title: string) = title.StartsWith "Contact the ISP"
 let private waits (title: string) = title = "No need to contact the ISP yet"
 
@@ -57,7 +63,7 @@ let private check (drops: int) (report: CallReport) =
     let single = reportPage { report with Incidents = [ report.Incidents.Head ] }
     let overview = overviewPage (List.replicate drops { report with Incidents = [ report.Incidents.Head ] })
     let fromReport = stepTitles single
-    let fromOverview = stepTitles overview
+    let fromOverview = stepTitles overview |> List.map singular
     let context = $"{drops} of {report.Incidents.Head.Culprit}, {report.Connection}, lost {report.Incidents.Head.LinkLost}"
     let reportAsksIsp = fromReport |> List.contains "If it keeps dropping, contact the ISP"
 
@@ -86,7 +92,7 @@ let private check (drops: int) (report: CallReport) =
         $"{context}: the overview says {fromOverview}, the report says {fromReport}"
     )
 
-    let summary = paragraphs overview
+    let summary = paragraphs overview |> List.map singular
 
     if reportAsksIsp || single.Contains "cause isn&#39;t clear" then
         Assert.DoesNotContain("Nothing so far points past the router.", summary)
@@ -341,7 +347,7 @@ let ``a drop's own link decides every sentence, label and step about it`` () =
                         Assert.Equal(reportPage alone, reportPage carried)
                         Assert.Equal(overviewPage [ alone ], overviewPage [ carried ])
 
-let private sections = inner @"(<p>.*?</p><div class=""chain"">.*?</small></div></div>)"
+let private sections = inner @"(<p>(?:(?!</p>).)*</p><div class=""chain"">.*?</small></div></div>)"
 
 [<Fact>]
 let ``a call whose drops have different links agrees with each drop alone and with the overview`` () =
@@ -384,7 +390,10 @@ let ``a call whose drops have different links agrees with each drop alone and wi
                     )
 
             if fromReport |> List.contains "If it keeps dropping, contact the ISP" then
-                Assert.Equal("If it keeps dropping, contact the ISP", List.last fromReport)
+                Assert.Equal(
+                    "If it keeps dropping, contact the ISP",
+                    fromReport |> List.filter ((<>) onPhone) |> List.last
+                )
 
             let meaning (drop: Incident) = meaningOf Wired drop
 
@@ -589,6 +598,73 @@ let ``a part that answered slowly is shown as slow`` () =
 
     let silent = { incident WifiAtFault with During = None }
     Assert.Contains("Not reached", statuses (reportPage (call [ silent ])))
+
+let private hotspot = incident (Undetermined(Some PhoneHotspot))
+
+[<Fact>]
+let ``hotspot drops never count towards contacting the ISP`` () =
+    let phone = call [ hotspot ]
+    let report = reportPage (call [ hotspot; hotspot; hotspot; hotspot ])
+    Assert.Equal<string list>([ "Nothing to fix at home for these drops" ], stepTitles report)
+    Assert.DoesNotContain("contact the ISP", report)
+    Assert.Contains("so these drops say nothing about the home's internet.", decoded report)
+
+    let many = overviewPage (List.replicate 10 phone)
+    Assert.Equal<string list>([ "Nothing to fix at home for these drops" ], stepTitles many)
+    Assert.DoesNotContain("ISP to", many)
+    Assert.DoesNotContain("points past", many)
+    Assert.Contains("10 drops: The Mac was on a phone's hotspot, so these drops say nothing", decoded many)
+    Assert.Contains("Cause not clear", many)
+
+    let modem = call [ incident (ModemOrLine None) ]
+    let two = overviewPage (List.replicate 2 modem @ List.replicate 5 phone)
+    Assert.DoesNotContain(stepTitles two, contactsIsp)
+    let three = overviewPage (List.replicate 3 modem @ List.replicate 5 phone)
+    Assert.Contains(stepTitles three, contactsIsp)
+    Assert.Contains("3 drops with times, all past a working router", three)
+
+[<Fact>]
+let ``a hotspot drop says nothing about the home's parts`` () =
+    let html = reportPage (call [ hotspot ])
+    Assert.DoesNotContain("class=\"chain\"", html)
+
+    Assert.Equal<string>(
+        "The Mac was on a phone's hotspot, so this drop says nothing about the home's internet.",
+        decoded (List.head (paragraphs html |> List.filter (fun line -> line.StartsWith "The Mac")))
+    )
+
+    Assert.Equal<string list>([ onPhone ], stepTitles html)
+    Assert.Contains("Keep the phone where its signal is good.", html)
+
+[<Fact>]
+let ``a home drop in the same call keeps its own cause, with its steps first`` () =
+    let later =
+        { hotspot with
+            StartedAt = at "2026-12-29T19:30:00Z"
+            EndedAt = Some(at "2026-12-29T19:31:00Z") }
+
+    for culprit in culprits |> List.filter ((<>) hotspot.Culprit) do
+        let home = incident culprit
+        let alone = reportPage (call [ home ])
+
+        for drops in [ [ home; later ]; [ later; home ] ] do
+            let mixed = call drops
+            let html = reportPage mixed
+            Assert.Equal<string list>(stepTitles alone @ [ onPhone ], stepTitles html)
+
+            for section in sections alone do
+                Assert.Contains(section, sections html)
+
+            let fromOverview = stepTitles (overviewPage [ mixed ])
+            Assert.Equal(onPhone, List.last fromOverview)
+            Assert.Equal<string list>(stepTitles (overviewPage [ call [ home ] ]), fromOverview |> List.filter ((<>) onPhone))
+
+[<Fact>]
+let ``the join page names a phone's hotspot among what is shared`` () =
+    Assert.Contains(
+        "whether you used Wi‑Fi, a cable or a phone's hotspot,",
+        decoded (LinkPages.join "n" "Scott" "code")
+    )
 
 [<Fact>]
 let ``the join page says a deleted report can be kept 30 more days`` () =

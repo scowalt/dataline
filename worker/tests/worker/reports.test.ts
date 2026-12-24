@@ -271,6 +271,7 @@ describe("pages", () => {
     [{ kind: "undetermined", reason: "ispEdgeUnknown" }, "cause isn&#39;t clear", "can&#39;t be told apart"],
     [{ kind: "undetermined", reason: "vpn" }, "cause isn&#39;t clear", "A VPN hid the path"],
     [{ kind: "undetermined", reason: "notEnoughEvidence" }, "cause isn&#39;t clear", "worked earlier in the call"],
+    [{ kind: "undetermined", reason: "phoneHotspot" }, "cause isn&#39;t clear", "on a phone&#39;s hotspot"],
   ] as const)("the report page for %o names it and says why", async (culprit, headline, why) => {
     const id = crypto.randomUUID();
     expect((await app.put(sam.token, id, report({ drops: [{ at: 848, seconds: 93, culprit }] }))).status).toBe(204);

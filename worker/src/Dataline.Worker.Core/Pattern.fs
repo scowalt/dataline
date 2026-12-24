@@ -54,6 +54,8 @@ let private pastRouter (drops: Drop list) =
 let summary (drops: Drop list) : string list =
     let beyond = pastRouter drops
 
+    let home = drops |> List.filter (fun drop -> drop.Meaning.Fix <> KeepPhoneInSignal)
+
     let verdict =
         if drops.IsEmpty then
             Some "Nothing has dropped."
@@ -63,7 +65,7 @@ let summary (drops: Drop list) : string list =
             Some "One drop isn't a pattern yet."
         elif beyond > 0 then
             Some $"Not enough yet to call the ISP. That starts at {ispContactThreshold} drops past the router."
-        elif drops |> List.forall (fun drop -> drop.Meaning.Side = AtHome) then
+        elif not home.IsEmpty && home |> List.forall (fun drop -> drop.Meaning.Side = AtHome) then
             Some "Nothing so far points past the router."
         else
             None
@@ -72,7 +74,9 @@ let summary (drops: Drop list) : string list =
         drops
         |> List.choose (fun drop -> drop.Meaning.WhyUnclear)
         |> List.countBy id
-        |> List.map (fun (why, found) -> if drops.Length = 1 then why else $"""{count found "drop"}: {why}""")
+        |> List.map (fun (why, found) ->
+            let said = if why = hotspotWhy 1 then hotspotWhy found else why
+            if drops.Length = 1 then said else $"""{count found "drop"}: {said}""")
 
     Option.toList verdict @ unclear
 
@@ -108,6 +112,12 @@ let private detail (fix: Fix) (found: Drop list) =
     | NoteBeforeCall ->
         if many = 1 then $"The call on {day} started with the connection already down."
         else $"{many} drops started with the connection already down."
+    | KeepPhoneInSignal ->
+        let seen =
+            if many = 1 then $"For the drop on {day}."
+            else $"{many} drops were on a phone's hotspot."
+
+        $"{seen} {(hotspotStep many).Detail}"
     | AskIsp
     | KeepTimes -> "Open the reports for what was known during each drop."
 
@@ -141,10 +151,13 @@ let steps (drops: Drop list) : Step list =
     | _ ->
         let beyond = pastRouter drops
 
+        let onHotspot, atHome =
+            drops |> List.partition (fun drop -> drop.Meaning.Fix = KeepPhoneInSignal)
+
         let contact = if beyond >= ispContactThreshold then [ contactStep drops ] else []
 
         let fixes =
-            drops
+            atHome
             |> List.groupBy (fun drop -> drop.Meaning.Fix)
             |> List.filter (fun (fix, _) -> fix <> AskIsp && fix <> KeepTimes)
             |> List.sortByDescending (fun (_, found) -> found.Length)
@@ -168,8 +181,18 @@ let steps (drops: Drop list) : Step list =
             else
                 []
 
-        match contact @ fixes @ wait with
-        | [] ->
-            [ { Title = "Nothing to change yet"
-                Detail = "Open the reports for what was known during each drop." } ]
-        | found -> found
+        let home =
+            match contact @ fixes @ wait with
+            | [] when not atHome.IsEmpty ->
+                [ { Title = "Nothing to change yet"
+                    Detail = "Open the reports for what was known during each drop." } ]
+            | found -> found
+
+        let phone =
+            if onHotspot.IsEmpty then
+                []
+            else
+                [ { Title = (hotspotStep onHotspot.Length).Title
+                    Detail = detail KeepPhoneInSignal onHotspot } ]
+
+        home @ phone
