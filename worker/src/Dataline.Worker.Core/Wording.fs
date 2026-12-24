@@ -123,7 +123,9 @@ let knownFacts (report: CallReport) (incident: Incident) =
         | [] -> []
         | _ -> [ $"{legs |> List.map legInSentence |> joined} {verb}" ]
 
-    match part "answered" (having Answered) @ part "didn't answer" (having Silent) with
+    let answered = having Answered |> List.filter (fun leg -> leg <> InternetLeg)
+
+    match part "answered" answered @ part "didn't answer" (having Silent) with
     | [] -> None
     | parts -> Some(sentenceCase (String.concat ", and " parts) + ".")
 
@@ -184,27 +186,24 @@ let reason (report: CallReport) (blame: Blame) (incidents: Incident list) =
 
         $"The trouble was between the Mac and the router, on the {link}.{signal}"
     | OnWifiOrRouter ->
-        let either =
-            "That happens when the router restarts or loses power, and also when the Wi‑Fi itself fails, so it could be either one."
-
         match linkLostInAll incidents with
-        | Some true -> $"The Mac lost its Wi‑Fi connection while the signal was strong. {either}"
+        | Some true ->
+            "The Mac lost its Wi‑Fi connection too briefly for dataline to tell whether the Wi‑Fi or the router was at fault."
         | Some false ->
             "The Mac stayed connected to Wi‑Fi, but the trouble started between it and the router, and dataline couldn't tell which of the two it was."
-        | None -> $"The Wi‑Fi or the router failed while the signal was strong. {either}"
+        | None -> "The Wi‑Fi or the router failed, and dataline couldn't tell which of the two it was."
     | OnRouter ->
         let what = if slow then "was slow to answer" else "stopped answering"
 
-        if linkLostInAll incidents = Some false then
-            let connected =
-                match connection with
-                | Wifi -> " by Wi‑Fi"
-                | Wired -> " by cable"
-                | OtherConnection -> ""
-
-            $"The Mac was still connected{connected}, but the router {what}."
-        else
-            $"The router {what}. dataline didn't record whether the Mac stayed connected to it."
+        match connection with
+        | Wifi ->
+            "The Wi‑Fi network disappeared while the signal was good and stayed gone, which happens when a router restarts or loses power."
+        | Wired
+        | OtherConnection when linkLostInAll incidents = Some false ->
+            let by = if connection = Wired then " by cable" else ""
+            $"The Mac was still connected{by}, but the router {what}."
+        | Wired
+        | OtherConnection -> $"The router {what}."
     | OnCableOrRouter ->
         if linkLostInAll incidents = Some true then
             "The Mac lost its network connection altogether, not just the internet. On a cable that means the cable, one of its plugs, or a router without power."
@@ -322,14 +321,16 @@ let chain (report: CallReport) (blame: Blame) (incidents: Incident list) : Chain
     | OnWifi ->
         { Nodes = mac :: router (beyond RouterLeg) Unsure :: pastRouter
           Links = [ Broken; Unsure; Unsure; Unsure ] }
-    | OnWifiOrRouter ->
-        let status =
+    | OnWifiOrRouter -> brokenAtRouter (if lost then "Lost" else silent) Broken
+    | OnRouter ->
+        match sharedLink report incidents with
+        | Wifi -> brokenAtRouter "Lost" Broken
+        | Wired
+        | OtherConnection ->
             match linkLostInAll incidents with
-            | Some false -> silent
-            | _ -> "Lost"
-
-        brokenAtRouter status Broken
-    | OnRouter -> brokenAtRouter silent Fine
+            | Some true -> brokenAtRouter "Lost" Broken
+            | Some false -> brokenAtRouter silent Fine
+            | None -> brokenAtRouter silent Unsure
     | OnCableOrRouter ->
         if lost then
             brokenAtRouter "Lost" Broken

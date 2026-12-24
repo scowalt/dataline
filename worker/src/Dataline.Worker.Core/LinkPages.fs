@@ -129,7 +129,11 @@ let join (nonce: string) (sharingWith: string) (code: string) =
                 items
                     [ "Your Wi‑Fi network's name, your public IP address or your location"
                       "The meeting, who was in it, or anything said or shown" ]
-                el "p" [ cls "note" ] [ text "Reports are deleted after 180 days, and you can stop sharing at any time." ]
+                el
+                    "p"
+                    [ cls "note" ]
+                    [ text
+                          $"Reports are deleted after 180 days, and you can stop sharing at any time. Cloudflare's recovery copy can keep a deleted report for up to 30 more days, which only {sharingWith} can restore." ]
                 el "h2" [] [ text "Start" ]
                 el "p" [ cls "meta" ] [ text "Install dataline first, then open it from here. It asks you again before sharing." ]
                 el "a" [ cls "act main"; "href", $"dataline://link?code={code}" ] [ text "Open dataline" ] ] ]

@@ -138,6 +138,131 @@ let ``the overview's advice agrees with the report's for every culprit, reason, 
 
 let private aboveMeasurements (html: string) = html.Substring(0, html.IndexOf "<details")
 
+let private restarts = "Check the router&#39;s power and whether it restarted"
+let private cableFirst = "Check the cable between the Mac and the router"
+let private cableTest = "Try a call with a cable to the router"
+
+[<Fact>]
+let ``router and wifiOrRouter follow the drop's link on every link`` () =
+    for culprit in [ RouterAtFault; WifiOrRouterAtFault ] do
+        for callLink in connections do
+            for own in None :: List.map Some connections do
+                for lost in lostValues do
+                    for severity in [ Outage; Degraded ] do
+                        let drop =
+                            { incident culprit with
+                                Link = own
+                                LinkLost = lost
+                                Severity = severity }
+
+                        let report = { call [ drop ] with Connection = callLink }
+
+                        for drops in [ 1; 2; 3 ] do
+                            check drops report
+
+                        let link = defaultArg own callLink
+                        let context = $"{culprit}, call {callLink}, drop {own}, lost {lost}, {severity}"
+                        let html = reportPage report
+                        let pages = [ aboveMeasurements html; overviewPage [ report ] ]
+                        let first = (stepTitles html).Head
+
+                        let blame, step =
+                            match culprit, link with
+                            | WifiOrRouterAtFault, _ -> "Wi‑Fi or router", cableTest
+                            | _, Wired when lost <> Some false -> "Cable or router", cableFirst
+                            | _, Wifi -> "Router", restarts + " at 2:14 PM"
+                            | _ -> "Router", "Restart the router once"
+
+                        Assert.True((decoded step = first), $"{context}: the report starts with '{first}'")
+                        Assert.True((meaningOf callLink drop |> fun meaning -> label meaning.Blame) = blame, context)
+                        Assert.Contains($"<span>{blame}</span>", overviewPage [ report ])
+
+                        if culprit = RouterAtFault then
+                            for page in pages do
+                                let said = decoded page
+
+                                if link <> Wired then
+                                    Assert.False(said.Contains("cable", System.StringComparison.OrdinalIgnoreCase), $"{context}: mentions a cable")
+
+                                if link = OtherConnection then
+                                    Assert.False(said.Contains "Wi‑Fi network", context)
+                                    Assert.False(said.Contains "by Wi‑Fi", context)
+                        else
+                            Assert.False((decoded pages.Head).Contains "router restarts", context)
+                            Assert.False((stepTitles html |> List.exists (fun title -> title.Contains "restarted")), context)
+
+[<Theory>]
+[<InlineData("yes")>]
+[<InlineData("no")>]
+[<InlineData("unknown")>]
+let ``a router drop on Wi-Fi says the network disappeared, whatever linkLost says`` (lost: string) =
+    let value = if lost = "yes" then Some true elif lost = "no" then Some false else None
+    let report = call [ { incident RouterAtFault with LinkLost = value } ]
+    let html = reportPage report
+
+    Assert.Contains(
+        "The Wi‑Fi network disappeared while the signal was good and stayed gone, which happens when a router restarts or loses power.",
+        decoded html
+    )
+
+    Assert.DoesNotContain("still connected", html)
+
+    Assert.Equal<string list>(
+        [ "Check the router's power and whether it restarted at 2:14 PM"; "If it keeps restarting, replace it" ],
+        stepTitles html
+    )
+
+    Assert.Contains("If the ISP supplied it, ask them for a new one.", html)
+    Assert.Contains("<span>Router</span>", overviewPage [ report ])
+
+[<Fact>]
+let ``unclear drops with different reasons each say which drop they explain`` () =
+    let first = incident (Undetermined(Some NoHealthyBaseline))
+
+    let second =
+        { incident (Undetermined(Some NotEnoughEvidence)) with
+            StartedAt = at "2026-12-29T19:29:08Z"
+            EndedAt = Some(at "2026-12-29T19:30:00Z") }
+
+    let html = decoded (reportPage (call [ first; second ]))
+    let parts = html.Substring(0, html.IndexOf "<h2>What to have").Split "<h2>"
+    Assert.Equal(3, parts.Length)
+    Assert.StartsWith("Cause not clear at 2:14 PM</h2><p>The call started with the connection already down", parts.[1])
+    Assert.StartsWith("Cause not clear at 2:29 PM</h2><p>The connection worked earlier in the call", parts.[2])
+
+[<Fact>]
+let ``a drop's explanation never says the internet answered`` () =
+    let answering =
+        [ for leg in [ RouterLeg; HomeBoxLeg; IspEdgeLeg; InternetLeg ] -> stat leg (Some 20.0) (Some 0.0) ]
+
+    for culprit in culprits do
+        for severity in [ Outage; Degraded ] do
+            let drop =
+                { incident culprit with
+                    Severity = severity
+                    During = Some { WifiSignalDBm = Some -52.0; Legs = answering } }
+
+            let said = paragraphs (reportPage (call [ drop ]))
+            Assert.DoesNotContain(said, fun line -> line.Contains "internet answered")
+            Assert.DoesNotContain(said, fun line -> line.Contains "the internet and")
+
+[<Fact>]
+let ``All measurements shows each drop's own connection`` () =
+    let drops =
+        [ { incident (ModemOrLine None) with Link = Some Wired }
+          { incident (ModemOrLine None) with Link = Some Wifi } ]
+
+    let html = reportPage { call drops with Connection = Wired }
+    let measurements = html.Substring(html.IndexOf "<details")
+
+    Assert.Equal<string list>(
+        [ "Cable"; "Wi‑Fi" ],
+        inner @"<th>Connection</th><td>(.*?)</td>" measurements
+    )
+
+    let quiet = reportPage { call [] with Connection = Wired }
+    Assert.Equal<string list>([ "Cable" ], inner @"<th>Connection</th><td>(.*?)</td>" quiet)
+
 [<Fact>]
 let ``a drop's own link decides every sentence, label and step about it`` () =
     for culprit in culprits do
@@ -153,7 +278,7 @@ let ``a drop's own link decides every sentence, label and step about it`` () =
 
                     for callLink in connections do
                         let carried = { call [ { drop with Link = Some own } ] with Connection = callLink }
-                        Assert.Equal(aboveMeasurements (reportPage alone), aboveMeasurements (reportPage carried))
+                        Assert.Equal(reportPage alone, reportPage carried)
                         Assert.Equal(overviewPage [ alone ], overviewPage [ carried ])
 
 let private sections = inner @"(<p>.*?</p><div class=""chain"">.*?</small></div></div>)"
@@ -361,12 +486,6 @@ let ``a router drop on a cable follows whether the Mac lost it`` (lost: string) 
         Assert.Contains("Cable or router", overviewPage [ report ])
 
 [<Fact>]
-let ``a router drop that didn't say whether the Mac stayed connected covers both`` () =
-    let html = reportPage (call [ incident RouterAtFault ])
-    Assert.Contains("didn&#39;t record whether the Mac stayed connected", html)
-    Assert.DoesNotContain("still connected", html)
-
-[<Fact>]
 let ``a Wi-Fi or router drop on a kept connection doesn't say it was lost`` () =
     let report = call [ { incident WifiOrRouterAtFault with LinkLost = Some false } ]
     let html = reportPage report
@@ -408,6 +527,13 @@ let ``a part that answered slowly is shown as slow`` () =
 
     let silent = { incident WifiAtFault with During = None }
     Assert.Contains("Not reached", statuses (reportPage (call [ silent ])))
+
+[<Fact>]
+let ``the join page says a deleted report can be kept 30 more days`` () =
+    Assert.Contains(
+        "Cloudflare's recovery copy can keep a deleted report for up to 30 more days, which only Scott can restore.",
+        decoded (LinkPages.join "n" "Scott" "code")
+    )
 
 [<Fact>]
 let ``the join page says the Wi-Fi signal strength is shared`` () =

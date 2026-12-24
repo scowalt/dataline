@@ -106,13 +106,13 @@ let ``only the broken part of the chain is marked`` () =
     Assert.Equal<Part list>([ InternetPart ], marked |> List.map (fun node -> node.Part))
 
 [<Fact>]
-let ``wifiOrRouter names both and starts with the router's lights`` () =
+let ``wifiOrRouter names both and starts with a cable test`` () =
     let drop = incident WifiOrRouterAtFault
     Assert.Equal("Sam's Wi‑Fi or router cut out once", headline "Sam" true Wifi [ drop ])
     let why = reason (call [ drop ]) OnWifiOrRouter [ drop ]
-    Assert.Contains("router restarts or loses power", why)
-    Assert.Contains("Wi‑Fi itself fails", why)
-    Assert.Equal("Check whether the router restarted at 2:14 PM", (stepsFor [ drop ]).Head.Title)
+    Assert.Contains("The Wi‑Fi or the router failed", why)
+    Assert.DoesNotContain("restart", why)
+    Assert.Equal("Try a call with a cable to the router", (stepsFor [ drop ]).Head.Title)
 
 [<Theory>]
 [<InlineData("noHealthyBaseline", "already down")>]

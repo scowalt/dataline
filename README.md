@@ -87,13 +87,14 @@ A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (nul
 
 The report page and the overview take the meaning of each culprit and reason from `worker/src/Dataline.Worker.Core/Meaning.fs`:
 
-- A `router` drop with `linkLost` true, or on a cable with `linkLost` unknown, is shown as "Cable or router", and the first step is the cable.
+- A `router` drop is read by its `link`. On `wired` with `linkLost` true or unknown it is "Cable or router", and the first step is the cable. On `wifi` it is the router, whose network vanished, and the first step is its power. On `other` it names the router without naming a cable or Wi‑Fi.
+- `wifiOrRouter` means dataline couldn't tell the two apart, and the first step is a call on a cable.
 - `modemOrLine`, `isp` and `undetermined` with `ispEdgeUnknown` count as trouble past the router. The overview suggests contacting the ISP from the third such drop.
 - The other `undetermined` reasons say what couldn't be told, and `vpn` asks for the next call without the VPN.
 
 Sending the same call again replaces it, except that a report without `endedAt` never replaces a finished one. Fields outside this list are dropped. The Wi‑Fi network's name, the Mac's public address, location, meeting details, audio and video are never part of a report.
 
-The first finished report of a call with trouble raises a P2 alert, source `dataline`, key `call:<id>`, with no name, provider or address in it. A cron every 5 minutes retries alerts and clears that failed. A daily cron deletes reports 180 days after they arrived and expired join codes, then sends the heartbeat `dataline/upkeep`.
+The first finished report of a call with trouble raises a P2 alert, source `dataline`, key `call:<id>`, with no name, provider or address in it. A cron every 5 minutes retries alerts and clears that failed. A daily cron deletes reports 180 days after they arrived and expired join codes, then sends the heartbeat `dataline/upkeep`. D1's Time Travel can keep a deleted report for up to 30 more days, which the join page says.
 
 ### Build and test
 

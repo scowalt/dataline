@@ -18,10 +18,10 @@ type Side =
 
 type Fix =
     | MoveCloser
-    | WatchRouterLights
     | TryACable
     | CheckCable
     | RestartRouter
+    | CheckRouterPower
     | CheckModemCable
     | CheckOutages
     | AskIsp
@@ -52,13 +52,13 @@ let linkOf (callLink: Connection) (incident: Incident) = defaultArg incident.Lin
 let meaningOf (callLink: Connection) (incident: Incident) : Meaning =
     match incident.Culprit with
     | WifiAtFault -> known OnWifi AtHome MoveCloser
-    | WifiOrRouterAtFault ->
-        known OnWifiOrRouter AtHome (if incident.LinkLost = Some false then TryACable else WatchRouterLights)
+    | WifiOrRouterAtFault -> known OnWifiOrRouter AtHome TryACable
     | RouterAtFault ->
-        if incident.LinkLost = Some true || (incident.LinkLost = None && linkOf callLink incident = Wired) then
-            known OnCableOrRouter AtHome CheckCable
-        else
-            known OnRouter AtHome RestartRouter
+        match linkOf callLink incident with
+        | Wired when incident.LinkLost <> Some false -> known OnCableOrRouter AtHome CheckCable
+        | Wifi -> known OnRouter AtHome CheckRouterPower
+        | Wired
+        | OtherConnection -> known OnRouter AtHome RestartRouter
     | ModemOrLine _ -> known OnModemOrLine PastRouter CheckModemCable
     | IspAtFault -> known OnIsp PastRouter CheckOutages
     | Undetermined(Some IspEdgeUnknown) ->
@@ -119,14 +119,6 @@ let stepsFor (at: string option) (fix: Fix) : Step list =
         [ step "Move closer to the router for calls" "Fewer walls in between helps too."
           step "Use the 5 GHz network if the router has one" "Fewer neighbors' networks get in its way."
           step "If it keeps happening, use a cable for calls" "A cable to the router takes Wi‑Fi out of the picture." ]
-    | WatchRouterLights ->
-        let title = "Check whether the router restarted"
-
-        [ step
-              (at |> Option.map (fun times -> $"{title} at {times}") |> Option.defaultValue title)
-              "Its lights would have gone off or started blinking again."
-          step "If it did, check its power" "A snug plug at both ends. If it keeps restarting, replace it."
-          step "If it stayed on, the Wi‑Fi failed" "Move closer for calls, or use a cable to the router." ]
     | TryACable ->
         [ step "Try a call with a cable to the router" "If that call is fine, it was the Wi‑Fi. If not, it's the router."
           restartRouter ]
@@ -140,6 +132,13 @@ let stepsFor (at: string option) (fix: Fix) : Step list =
         [ restartRouter
           step "Give the router some air" "Nothing stacked on it. A hot router can stop answering."
           step "If it stops answering again, replace it" "If the ISP supplied it, ask them for a new one." ]
+    | CheckRouterPower ->
+        let title = "Check the router's power and whether it restarted"
+
+        [ step
+              (at |> Option.map (fun times -> $"{title} at {times}") |> Option.defaultValue title)
+              "Make sure its plug is snug at both ends. Its lights would have gone off or started blinking again."
+          step "If it keeps restarting, replace it" "If the ISP supplied it, ask them for a new one." ]
     | CheckModemCable ->
         [ step "Check the cable into the modem" "It should be finger‑tight at the modem and at the wall."
           step "Restart the modem once" "Unplug it for 30 seconds. Wait until its Online light is steady."

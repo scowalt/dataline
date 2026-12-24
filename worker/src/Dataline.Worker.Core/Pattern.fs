@@ -84,16 +84,10 @@ let private detail (fix: Fix) (found: Drop list) =
     | MoveCloser ->
         if many = 1 then $"Only if the Wi‑Fi drop on {day} happens again."
         else $"{many} drops were on the Wi‑Fi."
-    | WatchRouterLights ->
+    | TryACable ->
         let seen =
             if many = 1 then $"For the drop on {day}."
             else $"{many} drops were the Wi‑Fi or the router."
-
-        $"{seen} Lights that went off mean the router. Lights that stayed on mean the Wi‑Fi."
-    | TryACable ->
-        let seen =
-            if many = 1 then $"On {day} the Wi‑Fi stayed connected."
-            else $"On {many} drops the Wi‑Fi stayed connected."
 
         $"{seen} A cable tells the Wi‑Fi and the router apart."
     | CheckCable ->
@@ -102,6 +96,9 @@ let private detail (fix: Fix) (found: Drop list) =
     | RestartRouter ->
         if many = 1 then $"Only if the router drop on {day} happens again."
         else $"{many} drops were the router. If it keeps dropping, replace it."
+    | CheckRouterPower ->
+        if many = 1 then $"The Wi‑Fi network disappeared on {day}."
+        else $"The Wi‑Fi network disappeared on {many} drops."
     | CheckModemCable ->
         if many = 1 then $"For the drop on {day}."
         else $"{many} drops were the modem or the ISP's line."

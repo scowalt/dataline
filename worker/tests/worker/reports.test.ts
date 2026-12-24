@@ -165,11 +165,11 @@ describe("a drop's own link", () => {
 
   test("when absent leaves the report reading by the call's link", async () => {
     const id = crypto.randomUUID();
-    const body = report({ drops: [{ at: 600, seconds: 40, culprit: { kind: "router" as const }, linkLost: false }] });
+    const body = report({ link: "wired", drops: [{ at: 600, seconds: 40, culprit: { kind: "router" as const }, linkLost: false }] });
     expect(body.incidents[0]).not.toHaveProperty("link");
     expect((await app.put(sam.token, id, body)).status).toBe(204);
     expect(JSON.parse(String((await stored(id))!.report)).incidents[0].link).toBeNull();
-    expect(await (await app.get(`/calls/${id}`)).text()).toContain("still connected by Wi‑Fi");
+    expect(await (await app.get(`/calls/${id}`)).text()).toContain("still connected by cable");
   });
 });
 
@@ -260,8 +260,8 @@ describe("pages", () => {
 
   test.each([
     [{ kind: "wifi" }, "cut out once", "between the Mac and the router"],
-    [{ kind: "wifiOrRouter" }, "Wi‑Fi or router cut out once", "when the Wi‑Fi itself fails"],
-    [{ kind: "router" }, "router cut out once", "the router stopped answering"],
+    [{ kind: "wifiOrRouter" }, "Wi‑Fi or router cut out once", "lost its Wi‑Fi connection too briefly"],
+    [{ kind: "router" }, "router cut out once", "The Wi‑Fi network disappeared while the signal was good"],
     [{ kind: "modemOrLine", homeBoxAnswered: true }, "modem or the ISP&#39;s line cut out once", "points to the line more than the modem"],
     [{ kind: "modemOrLine", homeBoxAnswered: false }, "modem or the ISP&#39;s line cut out once", "weak evidence"],
     [{ kind: "modemOrLine", homeBoxAnswered: null }, "modem or the ISP&#39;s line cut out once", "no separate modem to check"],

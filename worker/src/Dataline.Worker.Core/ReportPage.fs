@@ -124,13 +124,13 @@ let private traceTables (zone: Zoned) (traces: Trace list) =
                         let address = defaultArg hop.Address "no reply"
                         [ text $"Step {string hop.Ttl}: {address}" ], rounded " ms" hop.Ms ] ]
 
-let private callFacts (report: CallReport) =
-    let connection =
-        match report.Connection with
-        | Wifi -> "Wi‑Fi"
-        | Wired -> "Cable"
-        | OtherConnection -> "Other"
+let private connectionName (connection: Connection) =
+    match connection with
+    | Wifi -> "Wi‑Fi"
+    | Wired -> "Cable"
+    | OtherConnection -> "Other"
 
+let private callFacts (report: CallReport) =
     let provider =
         match report.Provider with
         | Some provider ->
@@ -149,7 +149,8 @@ let private callFacts (report: CallReport) =
 
     [ el "h3" [] [ text "This Mac" ]
       factsTable (
-          [ [ text "Connection" ], connection
+          [ if report.Incidents.IsEmpty then
+                [ text "Connection" ], connectionName report.Connection
             [ text "VPN" ], (if report.Vpn then "On" else "Off")
             [ text "Internet provider" ], provider
             [ text "dataline version" ], report.AppVersion ]
@@ -161,6 +162,7 @@ let private measurements (zone: Zoned) (report: CallReport) =
         report.Incidents
         |> List.collect (fun incident ->
             [ yield el "h2" [] [ text $"Drop at {exactTime (zone.At incident.StartedAt)}" ]
+              yield factsTable [ [ text "Connection" ], connectionName (linkOf report.Connection incident) ]
               match incident.During with
               | Some measure -> yield! measureTable "While it was down or slow" measure
               | None -> ()
@@ -189,7 +191,8 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
     let sections =
         report.Incidents
         |> List.groupBy (fun incident ->
-            (meaningOf report.Connection incident).Blame, linkOf report.Connection incident)
+            let meaning = meaningOf report.Connection incident
+            meaning.Blame, linkOf report.Connection incident, meaning.WhyUnclear)
 
     let explanation =
         match sections with
@@ -199,11 +202,11 @@ let render (nonce: string) (clock: Clock) (view: CallView) =
                 else "Nothing has dropped in what dataline has sent so far."
 
             [ el "p" [] [ text text_ ] ]
-        | [ (blame, _), incidents ] ->
+        | [ (blame, _, _), incidents ] ->
             [ el "p" [] [ text (reason report blame incidents) ]
               chainPicture (chain report blame incidents) ]
         | several ->
-            [ for (blame, _), incidents in several do
+            [ for (blame, _, _), incidents in several do
                   let at =
                       incidents
                       |> List.map (fun incident -> clockTime (zone.At incident.StartedAt))
