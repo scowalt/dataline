@@ -4,6 +4,8 @@ const signIn = "https://scowalt.cloudflareaccess.com/";
 const waitMs = 120_000;
 const pauseMs = 5_000;
 const requestMs = 10_000;
+const commandMs = 180_000;
+const passesNeeded = 5;
 
 export type Tools = {
   wrangler: (args: string[]) => Promise<string>;
@@ -48,17 +50,28 @@ async function overviewProblem(tools: Tools): Promise<Problem | null> {
   return { reason: `a signed-out visit to the overview page returned ${response.status}`, pageIsOpen: response.ok };
 }
 
+async function check(tools: Tools, version: string): Promise<Problem | null> {
+  try {
+    return (await healthProblem(tools, version)) ?? (await overviewProblem(tools));
+  } catch (error) {
+    return { reason: `a request to ${site} failed: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
 async function prove(tools: Tools, version: string): Promise<void> {
   const deadline = tools.now() + waitMs;
+  let passes = 0;
+  let lastReason = "the checks were too slow";
   for (;;) {
-    let problem: Problem | null;
-    try {
-      problem = (await healthProblem(tools, version)) ?? (await overviewProblem(tools));
-    } catch (error) {
-      problem = { reason: `a request to ${site} failed: ${error instanceof Error ? error.message : String(error)}` };
+    const problem = await check(tools, version);
+    if (problem?.pageIsOpen) throw new Error(problem.reason);
+    if (problem) {
+      passes = 0;
+      lastReason = problem.reason;
+    } else if (++passes === passesNeeded) return;
+    if (tools.now() >= deadline) {
+      throw new Error(`no ${passesNeeded} checks in a row passed within two minutes. Last failure: ${lastReason}`);
     }
-    if (!problem) return;
-    if (problem.pageIsOpen || tools.now() >= deadline) throw new Error(problem.reason);
     await tools.sleep(pauseMs);
   }
 }
@@ -94,12 +107,20 @@ export async function deploy(tools: Tools, commit: string, tag: string): Promise
 }
 
 async function wrangler(args: string[]): Promise<string> {
-  const child = Bun.spawn(["bun", "x", "--no-install", "wrangler", ...args], { stdout: "pipe", stderr: "inherit" });
+  const child = Bun.spawn(["bun", "x", "--no-install", "wrangler", ...args], {
+    stdout: "pipe",
+    stderr: "inherit",
+    timeout: commandMs,
+  });
   const output = await new Response(child.stdout).text();
   process.stdout.write(output);
   const exitCode = await child.exited;
   if (exitCode !== 0) throw new Error(`wrangler ${args.join(" ")} exited with ${exitCode}`);
   return output;
+}
+
+export function get(url: string): Promise<Response> {
+  return fetch(url, { redirect: "manual", keepalive: false, signal: AbortSignal.timeout(requestMs) });
 }
 
 if (import.meta.main) {
@@ -108,7 +129,7 @@ if (import.meta.main) {
   await deploy(
     {
       wrangler,
-      get: (url) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(requestMs) }),
+      get,
       now: Date.now,
       sleep: Bun.sleep,
       log: console.log,

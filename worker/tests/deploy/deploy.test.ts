@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deploy, type Tools } from "../../scripts/deploy.ts";
+import { deploy, get, type Tools } from "../../scripts/deploy.ts";
 
 const previous = "11111111-1111-4111-8111-111111111111";
 const uploaded = "22222222-2222-4222-8222-222222222222";
@@ -54,14 +54,21 @@ const toRollBack = [...toDeploy, "deployments status", "rollback"];
 describe("a proven deploy", () => {
   test("keeps the new version", async () => {
     const result = await run();
-    expect(result).toMatchObject({ error: null, commands: toDeploy, live: uploaded, waited: 0 });
+    expect(result).toMatchObject({ error: null, commands: toDeploy, live: uploaded, waited: 20_000 });
   });
 
   test("waits for the new version to reach /health", async () => {
     const result = await run({
       health: (elapsed) => (elapsed < 30_000 ? Response.json({ ok: true, version: previous }) : healthy()),
     });
-    expect(result).toMatchObject({ error: null, live: uploaded, waited: 30_000 });
+    expect(result).toMatchObject({ error: null, live: uploaded, waited: 50_000 });
+  });
+
+  test("needs five passes in a row while old and new versions are both answering", async () => {
+    const result = await run({
+      health: (elapsed) => (elapsed === 20_000 ? Response.json({ ok: true, version: previous }) : healthy()),
+    });
+    expect(result).toMatchObject({ error: null, live: uploaded, waited: 45_000 });
   });
 
   test.each([401, 403])("accepts a %i for the signed-out overview page", async (status) => {
@@ -79,6 +86,14 @@ describe("a deploy that fails its proof rolls back", () => {
   ])("when /health reports %s for two minutes", async (_, health, reason) => {
     const result = await run({ health });
     expect(result.error).toContain(reason);
+    expect(result).toMatchObject({ commands: toRollBack, live: previous, waited: 120_000 });
+  });
+
+  test("when the old version still answers one check in four after two minutes", async () => {
+    const result = await run({
+      health: (elapsed) => (elapsed % 20_000 === 15_000 ? Response.json({ ok: true, version: previous }) : healthy()),
+    });
+    expect(result.error).toContain("no 5 checks in a row passed within two minutes");
     expect(result).toMatchObject({ commands: toRollBack, live: previous, waited: 120_000 });
   });
 
@@ -141,4 +156,21 @@ describe("a deploy that can't start leaves the live version alone", () => {
     expect(result.error).toContain(`${failing} exited with 1`);
     expect(result).toMatchObject({ commands, live: previous });
   });
+});
+
+test("every check opens a new connection", async () => {
+  const ports: (number | undefined)[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch: (request, self) => {
+      ports.push(self.requestIP(request)?.port);
+      return new Response("ok");
+    },
+  });
+  try {
+    for (let request = 0; request < 3; request++) await (await get(`${server.url}health`)).text();
+    expect(new Set(ports).size).toBe(3);
+  } finally {
+    await server.stop(true);
+  }
 });
