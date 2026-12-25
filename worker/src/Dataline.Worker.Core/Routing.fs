@@ -67,7 +67,7 @@ let route (verb: string) (path: string) =
             match captured $"^/v1/calls/({uuid})$" path with
             | Some id -> only "PUT" verb (Device(PutCall(id.ToLowerInvariant())))
             | None ->
-                match captured "^/join/([^/]+)$" path with
+                match captured "^/join/([^/]+)/?$" path with
                 | Some code -> reading verb (Join code)
                 | None -> NotFound
 

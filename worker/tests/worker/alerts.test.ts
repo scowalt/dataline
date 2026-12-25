@@ -161,7 +161,9 @@ describe("error tracking", () => {
     try {
       const code = await broken.invite("Sam");
       await broken.worker.sql("DROP TABLE links");
-      expect((await broken.get(`/join/${code}`, {})).status).toBe(500);
+      const failed = await broken.get(`/join/${code}`, {});
+      expect(failed.status).toBe(500);
+      expect(await failed.text()).toContain("If it keeps happening, tell Scott.");
       const [event] = await broken.sink.waitFor("/i/v0/e/", 1);
       const body = JSON.parse(event!.body);
       expect(body.event).toBe("$exception");

@@ -743,20 +743,25 @@ let ``every counted detail on the overview agrees with the headline and the bars
             if most.Success then
                 Assert.Equal(int most.Groups.[1].Value, bar "Router")
 
+let private setupPage =
+    SetupPage.render
+        "n"
+        { SharingWith = "Scott"
+          Code = "code"
+          PageUrl = "https://dataline.example/join/code"
+          TestFlight = None }
+
 [<Fact>]
 let ``the join page names a phone's hotspot among what is shared`` () =
-    Assert.Contains(
-        "whether you used Wi‑Fi, a cable or a phone's hotspot,",
-        decoded (LinkPages.join "n" "Scott" "code")
-    )
+    Assert.Contains("whether you used Wi‑Fi, a cable or a phone's hotspot,", decoded setupPage)
 
 [<Fact>]
 let ``the join page says a deleted report can be kept 30 more days`` () =
     Assert.Contains(
         "Cloudflare's recovery copy can keep a deleted report for up to 30 more days, which only Scott can restore.",
-        decoded (LinkPages.join "n" "Scott" "code")
+        decoded setupPage
     )
 
 [<Fact>]
 let ``the join page says the Wi-Fi signal strength is shared`` () =
-    Assert.Contains("how strong the Wi‑Fi signal was", decoded(LinkPages.join "n" "Scott" "code"))
+    Assert.Contains("how strong the Wi‑Fi signal was", decoded setupPage)
