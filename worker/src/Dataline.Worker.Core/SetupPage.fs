@@ -74,7 +74,7 @@ let private getTestFlight =
     step
         1
         "Get TestFlight"
-        [ paragraph "Apple's free app. Install it, then come back here."
+        [ paragraph "Apple's free app for installing dataline. Install it, then come back here."
           newTab "go first" testFlightInMacAppStore "Get TestFlight"
           stuck
               [ [ text "Browser asks to open the App Store? Say yes." ]
@@ -86,12 +86,13 @@ let private getDataline (who: string) (testFlight: TestFlightLink option) =
     let content =
         match testFlight with
         | Some link ->
-            [ paragraph "Click Accept if you see it, then Install. Then come back here."
+            [ paragraph "Click Get dataline. In TestFlight, click Accept if you see it, then Install. Then come back here."
               newTab "go" link.Url "Get dataline"
               stuck
                   [ [ text "On a web page? Click View in TestFlight." ]
                     [ text "Say yes to TestFlight's terms and automatic updates." ]
-                    [ text "No dataline in TestFlight? Click Get dataline again." ] ] ]
+                    [ text "No dataline in TestFlight? Click Get dataline again." ]
+                    [ text $"No Install button? Your Mac may be older than macOS 26. Tell {who}." ] ] ]
         | None -> [ paragraph $"dataline isn't ready to install yet. Stop here and tell {who}." ]
 
     step 2 "Get dataline" content
@@ -147,7 +148,7 @@ let private onMac (invitation: Invitation) =
           el
               "p"
               [ cls "lede" ]
-              [ text $"A small app that tells {who} why your Zoom calls cut out." ]
+              [ text $"dataline is a small app that tells {who} why your Zoom calls cut out." ]
           el "p" [ cls "unscripted" ] [ text "On a phone or tablet? Open this page on your Mac instead." ]
           el "p" [ cls "needs" ] [ text $"Needs macOS 26 or newer: Apple menu, About This Mac. Older? Stop and tell {who}." ]
           el
