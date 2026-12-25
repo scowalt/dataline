@@ -5,6 +5,8 @@ when:
   - event: manual
     branch: main
 
+concurrency: 1
+
 labels:
   ci_os: linux
 

@@ -15,6 +15,7 @@ type World = {
   overview?: () => Response;
   failing?: string;
   afterDeploy?: string;
+  rollbacks?: ("refused" | "worked without saying so" | "refused, then another deploy")[];
 };
 
 async function run(world: World = {}) {
@@ -30,7 +31,12 @@ async function run(world: World = {}) {
       commands.push(command);
       if (command === "versions deploy") serve(world.afterDeploy ?? uploaded);
       if (command === world.failing) throw new Error(`wrangler ${command} exited with 1`);
-      if (command === "rollback") serve(args[1]!);
+      if (command === "rollback") {
+        const trouble = world.rollbacks?.shift();
+        if (trouble === "refused, then another deploy") serve(other);
+        if (!trouble || trouble === "worked without saying so") serve(args[1]!);
+        if (trouble) throw new Error("wrangler rollback exited with 1");
+      }
       if (command === "deployments status") return JSON.stringify({ versions: traffic });
       if (command === "versions upload") return `Uploaded dataline\nWorker Version ID: ${uploaded}\n`;
       return "";
@@ -124,9 +130,33 @@ describe("a deploy that fails its proof rolls back", () => {
     expect(result).toMatchObject({ commands: toRollBack, live: previous });
   });
 
-  test("and says so when the rollback fails too", async () => {
-    const result = await run({ health: () => new Response("", { status: 500 }), failing: "rollback" });
+  test("on a second try after a pause when the first rollback is refused", async () => {
+    const result = await run({ failing: "versions deploy", rollbacks: ["refused"] });
+    expect(result).toMatchObject({ commands: [...toRollBack, "deployments status", "rollback"], live: previous, waited: 5_000 });
+    expect(result.logs).toContain(`Rolled back to ${previous}.`);
+    expect(result.logs).not.toContain("ROLLBACK FAILED");
+  });
+
+  test("and doesn't try again when the first rollback worked but reported a failure", async () => {
+    const result = await run({ failing: "versions deploy", rollbacks: ["worked without saying so"] });
+    expect(result).toMatchObject({ commands: [...toRollBack, "deployments status"], live: previous });
+    expect(result.logs).toContain(`Rolled back to ${previous}.`);
+    expect(result.logs).not.toContain("ROLLBACK FAILED");
+  });
+
+  test("and doesn't undo a deploy that goes live before the second try", async () => {
+    const result = await run({ failing: "versions deploy", rollbacks: ["refused, then another deploy"] });
+    expect(result).toMatchObject({ commands: [...toRollBack, "deployments status"], live: other });
+    expect(result.logs).not.toContain("ROLLBACK FAILED");
+  });
+
+  test("and says so when both rollbacks fail", async () => {
+    const result = await run({ health: () => new Response("", { status: 500 }), rollbacks: ["refused", "refused"] });
     expect(result.error).toContain("/health returned 500");
+    expect(result).toMatchObject({
+      commands: [...toRollBack, "deployments status", "rollback", "deployments status"],
+      live: uploaded,
+    });
     expect(result.logs).toContain(`ROLLBACK FAILED, ${uploaded} may still be live. Roll back to ${previous} by hand.`);
   });
 

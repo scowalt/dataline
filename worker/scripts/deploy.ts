@@ -77,17 +77,28 @@ async function prove(tools: Tools, version: string): Promise<void> {
 }
 
 async function rollBack(tools: Tools, { previous, uploaded, commit }: Release): Promise<void> {
-  const live = await liveVersion(tools).catch(() => null);
-  if (live !== null && live !== previous && live !== uploaded) {
-    tools.log(`Not rolling back: another deploy has made ${live} live.`);
-    return;
+  let failure = "";
+  for (let calls = 0; ; calls++) {
+    if (calls === 1) await tools.sleep(pauseMs);
+    const live = await liveVersion(tools).catch(() => null);
+    if (live !== null && live !== previous && live !== uploaded) {
+      tools.log(`Not rolling back: another deploy has made ${live} live.`);
+      return;
+    }
+    if (calls > 0 && live === previous) break;
+    if (calls === 2) {
+      tools.log(`ROLLBACK FAILED, ${uploaded} may still be live. Roll back to ${previous} by hand. ${failure}`);
+      return;
+    }
+    try {
+      await tools.wrangler(["rollback", previous, "--name", worker, "--yes", "--message", `failed deploy of ${commit}`]);
+      break;
+    } catch (error) {
+      failure = String(error);
+      tools.log(failure);
+    }
   }
-  try {
-    await tools.wrangler(["rollback", previous, "--name", worker, "--yes", "--message", `failed deploy of ${commit}`]);
-    tools.log(`Rolled back to ${previous}.`);
-  } catch (error) {
-    tools.log(`ROLLBACK FAILED, ${uploaded} may still be live. Roll back to ${previous} by hand. ${String(error)}`);
-  }
+  tools.log(`Rolled back to ${previous}.`);
 }
 
 export async function deploy(tools: Tools, commit: string, tag: string): Promise<void> {

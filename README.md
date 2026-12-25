@@ -175,7 +175,7 @@ A merge to `main` that changes `worker/` or `.woodpecker/` deploys the Worker. T
 4. Checks `https://dataline.scowalt.com` on new connections until five checks in a row pass: `/health` reports the new version and the overview page refuses a signed-out visitor. Old and new versions can both answer for a while, so one failed check only starts the count again.
 5. Rolls back to the noted version and fails the pipeline if five in a row don't pass within two minutes, a signed-out visitor gets the overview page, or `wrangler versions deploy` fails. It leaves alone a version that another deploy made live in the meantime.
 
-Each `wrangler` command is stopped after three minutes.
+Each `wrangler` command is stopped after three minutes. Deploys run one at a time, in the order their pipelines were created.
 
 A migration is applied before the new version is live, and a rollback doesn't undo it. Every migration must therefore work with the previous version too: add a table or column in one deploy, and drop or rename one only after the version that used it is gone.
 
