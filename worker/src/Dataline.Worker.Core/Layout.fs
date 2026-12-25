@@ -11,26 +11,30 @@ type Nav =
 let private nav =
     el "nav" [] [ el "a" [ "href", "/" ] [ text "All calls" ]; el "a" [ "href", "/links" ] [ text "Devices" ] ]
 
-let page (nonce: string) (links: Nav) (title: string) (body: Node list) =
-    let chrome =
-        match links with
-        | OwnerNav -> [ nav ]
-        | NoNav -> []
-
-    document (
+let document (nonce: string) (title: string) (head: Node list) (body: Node list) =
+    Html.document (
         el
             "html"
             [ "lang", "en" ]
             [ el
                   "head"
                   []
-                  [ el "meta" [ "charset", "utf-8" ] []
-                    el "meta" [ "name", "viewport"; "content", "width=device-width,initial-scale=1" ] []
-                    el "title" [] [ text title ]
-                    el "link" [ "rel", "icon"; "href", "data:," ] []
-                    Stylesheet(nonce, Style.css) ]
-              el "body" [] [ el "main" [] (chrome @ body) ] ]
+                  [ yield el "meta" [ "charset", "utf-8" ] []
+                    yield el "meta" [ "name", "viewport"; "content", "width=device-width,initial-scale=1" ] []
+                    yield el "title" [] [ text title ]
+                    yield el "link" [ "rel", "icon"; "href", "data:," ] []
+                    yield Stylesheet(nonce, Style.css)
+                    yield! head ]
+              el "body" [] [ el "main" [] body ] ]
     )
+
+let page (nonce: string) (links: Nav) (title: string) (body: Node list) =
+    let chrome =
+        match links with
+        | OwnerNav -> [ nav ]
+        | NoNav -> []
+
+    document nonce title [] (chrome @ body)
 
 let sheet (children: Node list) = el "section" [ cls "sheet" ] children
 

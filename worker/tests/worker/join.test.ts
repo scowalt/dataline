@@ -1,0 +1,153 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { type App, startApp } from "./support/client.ts";
+
+const testFlight = "https://testflight.apple.com/join/AbC123xy";
+const appStore = "https://apps.apple.com/app/testflight/id899247664?mt=12";
+
+let app: App;
+let withTestFlight: App;
+beforeAll(async () => {
+  app = await startApp();
+  withTestFlight = await startApp({ TESTFLIGHT_URL: testFlight });
+}, 180_000);
+afterAll(async () => {
+  await app.stop();
+  await withTestFlight.stop();
+});
+
+const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((match) => match[1]!);
+const steps = (html: string) => [...html.matchAll(/<li><span[^>]*>\d<\/span><div><h2>([^<]*)<\/h2>/g)].map((match) => match[1]!);
+const threeSteps = ["Get TestFlight", "Get dataline", "Connect it to Scott"];
+
+async function open(on: App) {
+  const code = await on.invite("Sam");
+  const response = await on.get(`/join/${code}`, {});
+  expect(response.status).toBe(200);
+  return { code, response, html: await response.text() };
+}
+
+describe("the setup page", () => {
+  test("with TESTFLIGHT_URL, all three steps have a button", async () => {
+    const { code, html } = await open(withTestFlight);
+    expect(steps(html)).toEqual(threeSteps);
+    expect(links(html)).toEqual([appStore, testFlight, `dataline://link?code=${code}`]);
+  });
+
+  test("with TESTFLIGHT_URL empty, step 2 says dataline isn't ready", async () => {
+    const { code, html } = await open(app);
+    expect(steps(html)).toEqual(threeSteps);
+    expect(links(html)).toEqual([appStore, `dataline://link?code=${code}`]);
+    expect(html).toContain("dataline isn&#39;t ready to install yet.");
+  });
+
+  test("loading it again and again leaves the code usable", async () => {
+    const code = await app.invite("Sam");
+    for (let i = 0; i < 5; i++) expect((await app.get(`/join/${code}`, {})).status).toBe(200);
+    expect((await fetch(`${app.worker.url}/join/${code}`, { method: "HEAD" })).status).toBe(200);
+    expect((await app.redeem(code)).status).toBe(200);
+  });
+
+  test("a used, expired and unknown code get the same page", async () => {
+    const used = await app.invite("Sam");
+    await app.redeem(used);
+    const expired = await app.invite("Sam");
+    await app.worker.sql("UPDATE links SET expires_at = 1");
+
+    const pages: [number, string][] = [];
+    for (const code of [used, expired, "AAAAAAAAAAAAAAAAAAAAAA", "short"]) {
+      const response = await app.get(`/join/${code}`, {});
+      pages.push([response.status, (await response.text()).replace(/nonce="[^"]*"/g, "")]);
+    }
+    expect(pages[0]![0]).toBe(404);
+    expect(pages[0]![1]).toContain("ask Scott for a new link.");
+    expect(pages[0]![1]).toContain("“Share call reports with Scott”, you&#39;re all set.");
+    for (const other of pages.slice(1)) expect(other).toEqual(pages[0]!);
+  });
+
+  test("without scripts, all three steps and the phone advice are there", async () => {
+    const { html } = await open(withTestFlight);
+    const unscripted = html.replace(/<script[\s\S]*?<\/script>/g, "");
+    expect(steps(unscripted)).toEqual(threeSteps);
+    expect(unscripted).toContain('<p class="unscripted">On a phone or tablet? Open this page on your Mac instead.</p>');
+    expect(unscripted).toContain('<div class="on-mac">');
+    expect(unscripted).toContain(".on-phone,.with-share,.js .unscripted,.phone .on-mac,.can-share .without-share{display:none}");
+  });
+
+  test("the policy allows the one script and the styles by nonce and nothing else", async () => {
+    const { response, html } = await open(app);
+    const nonce = html.match(/<script nonce="([^"]+)">/)![1]!;
+    expect(response.headers.get("content-security-policy")).toBe(
+      `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    );
+    expect(html.match(/<script/g)).toHaveLength(1);
+    expect(html.split("<style").length).toBe(html.split(`<style nonce="${nonce}">`).length);
+    expect(html).not.toMatch(/ on[a-z]+="| style="| src="/);
+
+    for (const path of ["/join/AAAAAAAAAAAAAAAAAAAAAA", "/links", "/"]) {
+      const other = await app.get(path);
+      expect(other.headers.get("content-security-policy")).not.toContain("script-src");
+      expect(await other.text()).not.toContain("<script");
+    }
+  });
+});
+
+describe("the page's script", () => {
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15";
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+  type Share = (data: unknown) => Promise<void>;
+
+  async function run(userAgent: string, maxTouchPoints: number, share?: Share) {
+    const { html } = await open(app);
+    const code = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1]!;
+    const classes = new Set<string>();
+    const listeners: ((event: unknown) => void)[] = [];
+    const document = {
+      documentElement: { classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) } },
+      addEventListener: (_: string, listener: (event: unknown) => void) => listeners.push(listener),
+    };
+    new Function("document", "navigator", code)(document, { userAgent, maxTouchPoints, share });
+    const tap = async (url: string) => {
+      const button = { dataset: { share: url } };
+      for (const listener of listeners) listener({ target: { closest: () => button } });
+      await Bun.sleep(0);
+    };
+    return { classes, tap };
+  }
+
+  test.each([
+    ["a Mac", mac, 0, ["js"]],
+    ["an iPhone", iphone, 5, ["js", "phone"]],
+    ["an iPad that says it's a Mac", mac, 5, ["js", "phone"]],
+    ["an Android phone", "Mozilla/5.0 (Linux; Android 16) Mobile", 5, ["js", "phone"]],
+  ])("tells %s apart", async (_, userAgent, touches, expected) => {
+    expect([...(await run(userAgent, touches)).classes]).toEqual(expected);
+  });
+
+  test("shares the page's link, and shows it to copy if sharing fails", async () => {
+    const shared: unknown[] = [];
+    let failure = "AbortError";
+    const { classes, tap } = await run(iphone, 5, (data) => {
+      shared.push(data);
+      return Promise.reject(Object.assign(new Error("no"), { name: failure }));
+    });
+    await tap("https://dataline.example/join/x");
+    expect(shared).toEqual([{ url: "https://dataline.example/join/x" }]);
+    expect(classes.has("can-share")).toBe(true);
+    failure = "NotAllowedError";
+    await tap("https://dataline.example/join/x");
+    expect(classes.has("can-share")).toBe(false);
+  });
+});
+
+describe("a TESTFLIGHT_URL that isn't on testflight.apple.com", () => {
+  test("never becomes a link", async () => {
+    const hostile = await startApp({ TESTFLIGHT_URL: "https://testflight.apple.com.evil.example/join/AbC123" });
+    try {
+      const { code, html } = await open(hostile);
+      expect(links(html)).toEqual([appStore, `dataline://link?code=${code}`]);
+      expect(html).not.toContain("evil.example");
+    } finally {
+      await hostile.stop();
+    }
+  }, 180_000);
+});

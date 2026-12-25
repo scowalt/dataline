@@ -6,6 +6,7 @@ type Node =
     | Element of tag: string * attributes: (string * string) list * children: Node list
     | Text of string
     | Stylesheet of nonce: string * css: string
+    | Script of nonce: string * code: string
 
 let el tag attributes children = Element(tag, attributes, children)
 let text value = Text value
@@ -30,6 +31,10 @@ let rec private write (out: StringBuilder) (node: Node) =
         append $"<style nonce=\"{escape nonce}\">"
         append css
         append "</style>"
+    | Script(nonce, code) ->
+        append $"<script nonce=\"{escape nonce}\">"
+        append code
+        append "</script>"
     | Element(tag, attributes, children) ->
         append ("<" + tag)
 

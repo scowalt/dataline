@@ -93,3 +93,33 @@ main{padding:10px}
 .tip:hover::after,.tip:focus::after{position:fixed;left:16px;right:16px;bottom:16px;width:auto;transform:none}
 }
 """
+
+let setup =
+    """
+:root{--go:#1669d8}
+main{max-width:36rem}
+.setup{font-size:1rem;line-height:1.5}
+.setup h1{font-size:1.5rem;margin:0 0 .5rem}
+.setup h2{font-size:1.0625rem;line-height:2rem;margin:0}
+.setup h3{font-size:.9375rem;margin:0 0 .25rem}
+.setup p{margin-top:.375rem}
+.setup .lede,.setup .hint,.setup .unscripted{color:var(--dim)}
+.setup .hint{font-size:.875rem}
+.setup-steps{list-style:none;padding:0;margin:1.25rem 0 0}
+.setup-steps>li{display:grid;grid-template-columns:2rem minmax(0,1fr);gap:.75rem;margin:0;padding:1rem 0;border-top:1px solid var(--line)}
+.setup .n{display:grid;place-items:center;width:2rem;height:2rem;border:2px solid var(--line);border-radius:50%;font-weight:600}
+.setup .go{display:inline-block;margin-top:.75rem;padding:.625rem 1.125rem;border:2px solid var(--go);border-radius:.625rem;background:none;color:var(--link);font:inherit;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+.setup .go.first{background:var(--go);color:#fff}
+.setup .stuck{margin-top:1rem;padding:.75rem;border:1px solid var(--line);border-radius:.625rem;font-size:.875rem}
+.setup ul{margin:.25rem 0 0;padding-left:1.125rem}
+.setup .address{padding:.375rem .5rem;border:1px dashed var(--line);border-radius:.5rem;background:var(--bg);user-select:all;-webkit-user-select:all}
+.setup details{margin-top:1rem}
+.setup summary{font-size:1rem;padding:.25rem 0}
+.setup details h2{margin-top:.75rem}
+.setup details p{margin-top:.75rem}
+.setup a:focus-visible,.setup button:focus-visible,.setup summary:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.on-phone,.with-share,.js .unscripted,.phone .on-mac,.can-share .without-share{display:none}
+.phone .on-phone,.can-share .with-share{display:block}
+@media (max-width:20em){.setup-steps>li{grid-template-columns:minmax(0,1fr);gap:.25rem}}
+"""

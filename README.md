@@ -122,9 +122,11 @@ The server for shared call reports is a Cloudflare Worker in `worker/`, at `data
 | `/` | Scott | Drops by cause, every call, and what to have them do |
 | `/calls/<id>` | Scott | One call: the cause, the chain with the break, steps, drops and measurements. Opening it clears the alert. |
 | `/links` | Scott | Make a join link, stop sharing, delete a device and its reports |
-| `/join/<code>` | Public | Says what is shared and opens `dataline://link?code=<code>`. Loading it doesn't use the code. |
+| `/join/<code>` | Public | The setup page: get TestFlight, get dataline, then connect it with `dataline://link?code=<code>`, and what gets shared. A phone or tablet is told to open it on the Mac. Loading it doesn't use the code. |
 | `/v1/*` | Device token | The API below |
 | `/health` | Public | `{"ok":true}` |
+
+`TESTFLIGHT_URL` in `worker/wrangler.jsonc` is the TestFlight public link that step 2 of the setup page opens. It must be `https://testflight.apple.com/join/<id>`. While it is empty or anything else, step 2 says dataline isn't ready to install. A change takes effect at the next deploy.
 
 Scott's pages sit behind Cloudflare Access, and the Worker checks the Access token's signature, audience, issuer and expiry itself. With `ACCESS_ISSUER` or `ACCESS_AUD` empty it refuses them.
 

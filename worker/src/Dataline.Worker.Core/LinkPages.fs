@@ -104,39 +104,5 @@ let manage (nonce: string) (now: Instant) (created: NewLink option) (problem: st
 
     page nonce OwnerNav "Devices" (form :: fresh @ list)
 
-let join (nonce: string) (sharingWith: string) (code: string) =
-    let items (values: string list) =
-        el "ul" [] [ for value in values -> el "li" [] [ text value ] ]
-
-    page
-        nonce
-        NoNav
-        "Share call trouble"
-        [ sheet
-              [ el "h1" [] [ text $"Share call trouble with {sharingWith}" ]
-                el
-                    "p"
-                    []
-                    [ text
-                          $"When your internet cuts out or slows on a Zoom call, dataline sends {sharingWith} a report, so they can tell you what to fix. You don't have to send anything." ]
-                el "h2" [] [ text "What is shared" ]
-                items
-                    [ "When each Zoom call started and ended, and when the internet dropped or slowed"
-                      "Whether your Wi‑Fi, router, modem and internet provider answered, how fast, and the addresses of those boxes and of the route past them"
-                      "Your internet provider's name, your time zone, whether you used Wi‑Fi, a cable or a phone's hotspot, how strong the Wi‑Fi signal was, whether a VPN was on, and dataline's version"
-                      "Once a day, that dataline is running" ]
-                el "h2" [] [ text "What is never shared" ]
-                items
-                    [ "Your Wi‑Fi network's name, your public IP address or your location"
-                      "The meeting, who was in it, or anything said or shown" ]
-                el
-                    "p"
-                    [ cls "note" ]
-                    [ text
-                          $"Reports are deleted after 180 days, and you can stop sharing at any time. Cloudflare's recovery copy can keep a deleted report for up to 30 more days, which only {sharingWith} can restore." ]
-                el "h2" [] [ text "Start" ]
-                el "p" [ cls "meta" ] [ text "Install dataline first, then open it from here. It asks you again before sharing." ]
-                el "a" [ cls "act main"; "href", $"dataline://link?code={code}" ] [ text "Open dataline" ] ] ]
-
 let message (nonce: string) (title: string) (detail: string) =
     page nonce NoNav title [ sheet [ el "h1" [] [ text title ]; el "p" [] [ text detail ] ] ]

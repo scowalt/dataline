@@ -16,16 +16,20 @@ let private baseHeaders =
       "x-robots-tag", "noindex"
       "strict-transport-security", "max-age=31536000" ]
 
-let private pageHeaders (nonce: string) =
+let private pageHeaders (nonce: string) (scripts: string) =
     [ "content-type", "text/html; charset=utf-8"
       "content-security-policy",
-      $"default-src 'none'; style-src 'nonce-{nonce}'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      $"default-src 'none'; style-src 'nonce-{nonce}';{scripts} img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
       "referrer-policy", "same-origin" ]
     @ baseHeaders
 
 let private page (status: int) (render: string -> string) =
     let nonce = randomToken 16
-    respond status (pageHeaders nonce) (Some(render nonce))
+    respond status (pageHeaders nonce "") (Some(render nonce))
+
+let private scriptedPage (status: int) (render: string -> string) =
+    let nonce = randomToken 16
+    respond status (pageHeaders nonce $" script-src 'nonce-{nonce}';") (Some(render nonce))
 
 let private messagePage (status: int) (title: string) (detail: string) =
     page status (fun nonce -> LinkPages.message nonce title detail)
@@ -228,9 +232,15 @@ let private join (env: Env) (code: string) =
         let who = defaultArg env.sharingWith ""
 
         if isOpen then
-            return page 200 (fun nonce -> LinkPages.join nonce who code)
+            let invitation: SetupPage.Invitation =
+                { SharingWith = who
+                  Code = code
+                  PageUrl = defaultArg env.publicOrigin "" + "/join/" + code
+                  TestFlight = env.testFlightUrl |> Option.bind SetupPage.TestFlightLink.parse }
+
+            return scriptedPage 200 (fun nonce -> SetupPage.render nonce invitation)
         else
-            return messagePage 404 "This link doesn't work" $"It was already used or has expired. Ask {who} for a new one."
+            return page 404 (fun nonce -> SetupPage.closed nonce who)
     }
 
 let private forbidden () =
@@ -273,7 +283,11 @@ let fetch (request: Request) (env: Env) (context: Context) : JS.Promise<Response
             return! handle env context request route
         with failure ->
             Outbound.report env context (ErrorTracking.Request(request.method, template route)) failure
-            return problem 500 "INTERNAL" "Internal Server Error"
+
+            match route with
+            | Join _ ->
+                return page 500 (fun nonce -> SetupPage.unavailable nonce (defaultArg env.sharingWith ""))
+            | _ -> return problem 500 "INTERNAL" "Internal Server Error"
     }
     |> Async.StartAsPromise
 
