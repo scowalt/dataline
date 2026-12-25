@@ -10,18 +10,20 @@ open Dataline.Worker.Core.Routing
 let private smallBody = 4096
 let private retryCron = "*/5 * * * *"
 
-let private baseHeaders =
-    [ "cache-control", "no-store"
-      "x-content-type-options", "nosniff"
+let private sharedHeaders =
+    [ "x-content-type-options", "nosniff"
       "x-robots-tag", "noindex"
       "strict-transport-security", "max-age=31536000" ]
+
+let private baseHeaders = ("cache-control", "no-store") :: sharedHeaders
 
 let private pageHeaders (nonce: string) (scripts: string) =
     [ "content-type", "text/html; charset=utf-8"
       "content-security-policy",
       $"default-src 'none'; style-src 'nonce-{nonce}';{scripts} img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-      "referrer-policy", "same-origin" ]
-    @ baseHeaders
+      "referrer-policy", "same-origin"
+      "cache-control", "no-store, no-transform" ]
+    @ sharedHeaders
 
 let private page (status: int) (render: string -> string) =
     let nonce = randomToken 16
