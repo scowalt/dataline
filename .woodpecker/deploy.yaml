@@ -1,6 +1,11 @@
 when:
+  - event: push
+    branch: main
+    path: ["worker/**", ".woodpecker/**"]
   - event: manual
     branch: main
+
+concurrency: 1
 
 labels:
   ci_os: linux
@@ -65,6 +70,4 @@ steps:
       - cp -a worker/dist /deploy/worker/dist
       - cd /deploy/worker
       - bun install --frozen-lockfile --ignore-scripts
-      - bun x --no-install wrangler d1 migrations apply dataline --remote
-      - bun x --no-install wrangler versions upload --tag "woodpecker-${CI_PIPELINE_NUMBER}" --message "${CI_COMMIT_SHA}"
-      - bun x --no-install wrangler versions deploy --version-tag "woodpecker-${CI_PIPELINE_NUMBER}@100%" --yes --message "${CI_COMMIT_SHA}"
+      - bun scripts/deploy.ts

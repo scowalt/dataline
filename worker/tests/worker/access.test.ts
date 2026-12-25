@@ -57,6 +57,10 @@ describe("Scott's pages", () => {
   });
 });
 
+test("/health answers anyone with the running version and nothing else", async () => {
+  expect(await (await app.get("/health", {})).json()).toEqual({ ok: true, version: expect.stringMatching(/./) });
+});
+
 describe("without Access configuration", () => {
   test.each([{ ACCESS_AUD: "" }, { ACCESS_ISSUER: "" }])("Scott's pages are refused with %o", async (missing) => {
     const unconfigured = await startApp(missing);

@@ -255,7 +255,12 @@ let private handle (env: Env) (context: Context) (request: Request) (route: Rout
     async {
         match route with
         | Health ->
-            return jsonReply 200 (JObject [ "ok", JBool true ])
+            let version =
+                env.versionMetadata
+                |> Option.map (fun metadata -> "version", JString metadata.id)
+                |> Option.toList
+
+            return jsonReply 200 (JObject(("ok", JBool true) :: version))
         | Owner target ->
             let! allowed = Access.allows env request
 

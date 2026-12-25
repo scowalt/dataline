@@ -124,7 +124,7 @@ The server for shared call reports is a Cloudflare Worker in `worker/`, at `data
 | `/links` | Scott | Make a join link, stop sharing, delete a device and its reports |
 | `/join/<code>` | Public | The setup page: get TestFlight, get dataline, then connect it with `dataline://link?code=<code>`, and what gets shared. A phone or tablet is told to open it on the Mac. Loading it doesn't use the code. |
 | `/v1/*` | Device token | The API below |
-| `/health` | Public | `{"ok":true}` |
+| `/health` | Public | `{"ok":true,"version":"<Worker version ID>"}` |
 
 `TESTFLIGHT_URL` in `worker/wrangler.jsonc` is the TestFlight public link that step 2 of the setup page opens. It must be `https://testflight.apple.com/join/<id>`. While it is empty or anything else, step 2 says dataline isn't ready to install. A change takes effect at the next deploy.
 
@@ -165,24 +165,26 @@ bun run build && bun run test
 
 The Bun tests run the compiled Worker in `wrangler dev` with a local D1 and a fake alerts router. `wrangler dev` needs Node, which `.mise.toml` pins.
 
-### Set up production
+### Deploy
 
-`.woodpecker/deploy.yaml` runs only when started by hand, and can't succeed until all of this exists:
+A merge to `main` that changes `worker/` or `.woodpecker/` deploys the Worker. To redeploy without a change, start the pipeline by hand on `main`. `.woodpecker/deploy.yaml` tests the Worker, then `worker/scripts/deploy.ts`, run from a fresh clone, does this:
 
-1. A D1 database named `dataline`. Its ID goes in `database_id` in `worker/wrangler.jsonc`.
-2. Cloudflare Access: an application for `dataline.scowalt.com` that lets in only Scott, and bypass applications for `dataline.scowalt.com/v1/*`, `/join/*` and `/health`. Put the first application's audience tag in `ACCESS_AUD` in `worker/wrangler.jsonc`.
-3. With an account-wide token, once, from `worker/` after a build: `wrangler d1 migrations apply dataline --remote`, then `wrangler deploy`. This creates the Worker `dataline`, its custom domain and its two cron triggers. The pipeline can't create or change those, so repeat `wrangler deploy` by hand when the routes or crons change.
-4. Worker secrets: `ALERTS_TOKEN`, the token of a new alerts router source `dataline` (add it to `SOURCE_TOKENS`), and `ERROR_TRACKING_HOST` and `ERROR_TRACKING_KEY` for PostHog project 308110. Without the last two, error reporting is off.
-5. An account token `dataline-deploy (woodpecker)` with Individual Workers Editor on the `dataline` Worker and D1 Write. Keep it in Infisical `mission-control/dev` and add it to the token rotation.
-6. Activate `scowalt/dataline` in Woodpecker with `trusted.security` off, and add the token as the secret `cloudflare_api_token` for `push` and `manual` events.
+1. Notes the live version. If no single version has all the traffic, it stops.
+2. Applies the D1 migrations.
+3. Uploads the new version and gives it all the traffic.
+4. Checks `https://dataline.scowalt.com` on new connections until five checks in a row pass: `/health` reports the new version and the overview page refuses a signed-out visitor. Old and new versions can both answer for a while, so one failed check only starts the count again.
+5. Rolls back to the noted version and fails the pipeline if five in a row don't pass within two minutes, a signed-out visitor gets the overview page, or `wrangler versions deploy` fails. It leaves alone a version that another deploy made live in the meantime.
 
-Then run the pipeline by hand once. To deploy on every merge, add this to `when` at the top of `.woodpecker/deploy.yaml`:
+Each `wrangler` command is stopped after three minutes. Deploys run one at a time, in the order their pipelines were created.
 
-```yaml
-  - event: push
-    branch: main
-    path: ["worker/**", ".woodpecker/**"]
-```
+A migration is applied before the new version is live, and a rollback doesn't undo it. Every migration must therefore work with the previous version too: add a table or column in one deploy, and drop or rename one only after the version that used it is gone.
+
+### What the pipeline doesn't manage
+
+- Mission Control's OpenTofu holds the D1 database `dataline` and the Cloudflare Access applications: one that lets in only Scott, and bypasses for `/v1/*`, `/join/*` and `/health`. `database_id` and `ACCESS_AUD` in `worker/wrangler.jsonc` name them.
+- The custom domain and the two cron triggers. After changing `routes` or `triggers` in `worker/wrangler.jsonc`, run `wrangler deploy` from `worker/` by hand, after a build, with an account-wide token.
+- The Worker secrets: `ALERTS_TOKEN`, the token of the alerts router source `dataline`, and `ERROR_TRACKING_HOST` and `ERROR_TRACKING_KEY` for PostHog project 308110. Without the last two, error reporting is off.
+- The pipeline's token, the Woodpecker secret `cloudflare_api_token`: `dataline-deploy (woodpecker)`, with Individual Workers Editor on the `dataline` Worker and D1 Write.
 
 ## Known limits
 
