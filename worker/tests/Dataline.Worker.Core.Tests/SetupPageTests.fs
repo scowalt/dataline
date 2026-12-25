@@ -39,6 +39,28 @@ let ``without a TestFlight link step 2 says dataline isn't ready and has no butt
     Assert.Equal<string list>([ appStore; connect ], links html)
     Assert.Contains("dataline isn't ready to install yet. Stop here and tell Sam.", html)
 
+let private closedByDefault (html: string) =
+    [ for found in Regex.Matches(html, "<h2>([^<]*)</h2><p>[^<]*</p><a [^>]*>.*?</a><details class=\"stuck\"><summary>Stuck on this step\\?</summary>") ->
+          found.Groups.[1].Value ]
+
+[<Fact>]
+let ``each step shows a title, one line and a button, with the rest folded under it`` () =
+    let html = page "https://testflight.apple.com/join/AbC123xy"
+    Assert.Equal<string list>([ "Get TestFlight"; "Get dataline"; "Connect it to Sam" ], closedByDefault html)
+    Assert.DoesNotContain("<details open", html)
+
+[<Fact>]
+let ``a step without a button has nothing folded under it`` () =
+    let html = page ""
+    Assert.Equal<string list>([ "Get TestFlight"; "Connect it to Sam" ], closedByDefault html)
+    Assert.Equal(2, Regex.Matches(html, "<details class=\"stuck\">").Count)
+
+[<Fact>]
+let ``the macOS requirement comes before the first step`` () =
+    let html = page ""
+    let needs = html.IndexOf "Needs macOS 26 or newer: Apple menu, About This Mac. Older? Stop and tell Sam."
+    Assert.InRange(needs, 1, html.IndexOf "<h2>Get TestFlight</h2>")
+
 [<Fact>]
 let ``only the links that would leave the page open in a new tab`` () =
     let html = page "https://testflight.apple.com/join/AbC123xy"

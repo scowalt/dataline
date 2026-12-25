@@ -32,12 +32,14 @@ let private script =
     """(()=>{
 const root=document.documentElement,agent=navigator.userAgent;
 root.classList.add("js");
-if(!/iPhone|iPad|iPod|Android/.test(agent)&&!(/Macintosh/.test(agent)&&navigator.maxTouchPoints>1))return;
+const tablet=/Macintosh/.test(agent)&&!/Chrome\/|Firefox\//.test(agent)&&navigator.maxTouchPoints>1;
+if(!/iPhone|iPad|iPod|Android/.test(agent)&&!tablet)return;
 root.classList.add("phone");
 if(navigator.share)root.classList.add("can-share");
 document.addEventListener("click",event=>{
-const button=event.target.closest("[data-share]");
-if(button)navigator.share({url:button.dataset.share}).catch(failure=>{if(failure.name!=="AbortError")root.classList.remove("can-share")});
+const share=event.target.closest("[data-share]");
+if(share)navigator.share({url:share.dataset.share}).catch(failure=>{if(failure.name!=="AbortError")root.classList.remove("can-share")});
+if(event.target.closest("[data-steps]")){root.classList.remove("phone");document.querySelector(".on-mac h1").focus()}
 });
 })()"""
 
@@ -61,25 +63,35 @@ let private step (number: int) (title: string) (content: Node list) =
         [ el "span" [ cls "n"; "aria-hidden", "true" ] [ text (string number) ]
           el "div" [] (el "h2" [] [ text title ] :: content) ]
 
+let private stuck (bullets: Node list list) =
+    el
+        "details"
+        [ cls "stuck" ]
+        [ el "summary" [] [ text "Stuck on this step?" ]
+          el "ul" [] [ for bullet in bullets -> el "li" [] bullet ] ]
+
 let private getTestFlight =
     step
         1
         "Get TestFlight"
-        [ paragraph "Apple's free app for trying new apps. Come back to this page when it's installed."
-          hint
-              "If your browser asks to open the App Store, say yes. If you see a web page, click View in Mac App Store. Then click Get and Install, and enter your Apple password if asked. It's installed when the button says Open."
-          newTab "go first" testFlightInMacAppStore "Get TestFlight" ]
+        [ paragraph "Apple's free app. Install it, then come back here."
+          newTab "go first" testFlightInMacAppStore "Get TestFlight"
+          stuck
+              [ [ text "Browser asks to open the App Store? Say yes." ]
+                [ text "On a web page? Click View in Mac App Store." ]
+                [ text "Click Get (or a cloud with an arrow), then Install. It may ask for your Apple password." ]
+                [ text "Button says Open? You already have it." ] ] ]
 
 let private getDataline (who: string) (testFlight: TestFlightLink option) =
     let content =
         match testFlight with
         | Some link ->
-            [ paragraph "In TestFlight, click Accept, then Install. Come back to this page when it's done."
-              hint
-                  "If you see a web page first, click View in TestFlight. If TestFlight asks you to agree to its terms or to turn on automatic updates, say yes. If you don't see dataline after that, click the button below again."
-              hint
-                  $"Your Mac needs macOS 26 or newer. To check, open the Apple menu at the top left of your screen and choose About This Mac. If the number after macOS is lower than 26, stop here and tell {who}."
-              newTab "go" link.Url "Get dataline" ]
+            [ paragraph "Click Accept if you see it, then Install. Then come back here."
+              newTab "go" link.Url "Get dataline"
+              stuck
+                  [ [ text "On a web page? Click View in TestFlight." ]
+                    [ text "Say yes to TestFlight's terms and automatic updates." ]
+                    [ text "No dataline in TestFlight? Click Get dataline again." ] ] ]
         | None -> [ paragraph $"dataline isn't ready to install yet. Stop here and tell {who}." ]
 
     step 2 "Get dataline" content
@@ -90,29 +102,16 @@ let private connect (invitation: Invitation) =
     step
         3
         $"Connect it to {who}"
-        [ paragraph "Click Share when dataline asks."
-          hint
-              $"If your browser asks whether to open dataline, say yes. You're done when dataline shows “Share call reports with {who}” switched on. Then close this page."
+        [ paragraph $"Click Connect, then Share. You're done when “Share call reports with {who}” is on."
           el "a" [ cls "go"; "href", $"dataline://link?code={invitation.Code}" ] [ text "Connect" ]
-          el
-              "div"
-              [ cls "stuck" ]
-              [ el "h3" [] [ text "Nothing happened?" ]
-                el
-                    "ul"
-                    []
-                    [ el
-                          "li"
-                          []
-                          [ text
-                                "“The address is invalid”, or nothing at all: dataline isn't installed or is an old version. Do step 2 again (click Update if TestFlight shows it), click Open once, then click Connect here." ]
-                      el
-                          "li"
-                          []
-                          [ text
-                                "Still stuck: copy this page's link (click it, then press Command and C) and open it in Safari. Some apps' built-in browsers block the button."
-                            pageLink invitation.PageUrl ]
-                      el "li" [] [ text $"After that, tell {who} what you see." ] ] ] ]
+          stuck
+              [ [ text "Browser asks to open dataline? Say yes." ]
+                [ text
+                      "“The address is invalid”, or nothing happens? Do step 2 again, click Update if you see it, then Open. Then click Connect." ]
+                [ text
+                      "Still nothing? Open this page in Safari. Some apps' own browsers block the button. To copy the link, click it, then press Command and C."
+                  pageLink invitation.PageUrl ]
+                [ text $"After that, tell {who} what you see." ] ] ]
 
 let private shared (who: string) =
     let items (values: string list) =
@@ -144,12 +143,13 @@ let private onMac (invitation: Invitation) =
     el
         "div"
         [ cls "on-mac" ]
-        [ el "h1" [] [ text $"Let {who} help with your internet" ]
+        [ el "h1" [ "tabindex", "-1" ] [ text $"Let {who} help with your internet" ]
           el
               "p"
               [ cls "lede" ]
-              [ text $"A small app on your Mac watches your internet during Zoom calls and tells {who} what went wrong." ]
+              [ text $"A small app that tells {who} why your Zoom calls cut out." ]
           el "p" [ cls "unscripted" ] [ text "On a phone or tablet? Open this page on your Mac instead." ]
+          el "p" [ cls "needs" ] [ text $"Needs macOS 26 or newer: Apple menu, About This Mac. Older? Stop and tell {who}." ]
           el
               "ol"
               [ cls "setup-steps"; "role", "list" ]
@@ -172,7 +172,8 @@ let private onPhone (invitation: Invitation) =
               "div"
               [ cls "without-share" ]
               [ hint "Press and hold this link to copy it. Email it to yourself, then open the email on your Mac."
-                pageLink invitation.PageUrl ] ]
+                pageLink invitation.PageUrl ]
+          el "button" [ cls "quiet"; "type", "button"; "data-steps", "" ] [ text "Already on your Mac? Show the steps" ] ]
 
 let private sheet (children: Node list) =
     el "section" [ cls "sheet setup" ] children

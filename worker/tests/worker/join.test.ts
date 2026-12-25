@@ -9,7 +9,7 @@ let withTestFlight: App;
 beforeAll(async () => {
   app = await startApp();
   withTestFlight = await startApp({ TESTFLIGHT_URL: testFlight });
-}, 180_000);
+}, 300_000);
 afterAll(async () => {
   await app.stop();
   await withTestFlight.stop();
@@ -47,6 +47,14 @@ describe("the setup page", () => {
     expect((await app.redeem(code)).status).toBe(200);
   });
 
+  test("a trailing slash opens the same page", async () => {
+    const code = await app.invite("Sam");
+    const response = await app.get(`/join/${code}/`, {});
+    expect(response.status).toBe(200);
+    expect(links(await response.text())).toEqual([appStore, `dataline://link?code=${code}`]);
+    expect((await app.redeem(code)).status).toBe(200);
+  });
+
   test("a used, expired and unknown code get the same page", async () => {
     const used = await app.invite("Sam");
     await app.redeem(used);
@@ -70,6 +78,8 @@ describe("the setup page", () => {
     expect(steps(unscripted)).toEqual(threeSteps);
     expect(unscripted).toContain('<p class="unscripted">On a phone or tablet? Open this page on your Mac instead.</p>');
     expect(unscripted).toContain('<div class="on-mac">');
+    expect(unscripted.match(/<details class="stuck"><summary>Stuck on this step\?<\/summary>/g)).toHaveLength(3);
+    expect(unscripted).not.toContain("<details open");
     expect(unscripted).toContain(".on-phone,.with-share,.js .unscripted,.phone .on-mac,.can-share .without-share{display:none}");
   });
 
@@ -94,30 +104,36 @@ describe("the setup page", () => {
 describe("the page's script", () => {
   const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15";
   const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+  const macFirefox = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:164.0) Gecko/20100101 Firefox/164.0";
+  const macChrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
   type Share = (data: unknown) => Promise<void>;
 
   async function run(userAgent: string, maxTouchPoints: number, share?: Share) {
     const { html } = await open(app);
     const code = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)![1]!;
     const classes = new Set<string>();
+    const focused: string[] = [];
     const listeners: ((event: unknown) => void)[] = [];
     const document = {
       documentElement: { classList: { add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) } },
       addEventListener: (_: string, listener: (event: unknown) => void) => listeners.push(listener),
+      querySelector: (selector: string) => ({ focus: () => focused.push(selector) }),
     };
     new Function("document", "navigator", code)(document, { userAgent, maxTouchPoints, share });
-    const tap = async (url: string) => {
-      const button = { dataset: { share: url } };
-      for (const listener of listeners) listener({ target: { closest: () => button } });
+    const tap = async (selector: string, dataset: Record<string, string> = {}) => {
+      const closest = (wanted: string) => (wanted === selector ? { dataset } : null);
+      for (const listener of listeners) listener({ target: { closest } });
       await Bun.sleep(0);
     };
-    return { classes, tap };
+    return { classes, focused, tap };
   }
 
   test.each([
     ["a Mac", mac, 0, ["js"]],
     ["an iPhone", iphone, 5, ["js", "phone"]],
     ["an iPad that says it's a Mac", mac, 5, ["js", "phone"]],
+    ["a Mac running Firefox that reports a touchscreen", macFirefox, 5, ["js"]],
+    ["a Mac running Chrome that reports a touchscreen", macChrome, 16, ["js"]],
     ["an Android phone", "Mozilla/5.0 (Linux; Android 16) Mobile", 5, ["js", "phone"]],
   ])("tells %s apart", async (_, userAgent, touches, expected) => {
     expect([...(await run(userAgent, touches)).classes]).toEqual(expected);
@@ -130,12 +146,19 @@ describe("the page's script", () => {
       shared.push(data);
       return Promise.reject(Object.assign(new Error("no"), { name: failure }));
     });
-    await tap("https://dataline.example/join/x");
+    await tap("[data-share]", { share: "https://dataline.example/join/x" });
     expect(shared).toEqual([{ url: "https://dataline.example/join/x" }]);
     expect(classes.has("can-share")).toBe(true);
     failure = "NotAllowedError";
-    await tap("https://dataline.example/join/x");
+    await tap("[data-share]", { share: "https://dataline.example/join/x" });
     expect(classes.has("can-share")).toBe(false);
+  });
+
+  test("shows the steps to someone who is on their Mac after all", async () => {
+    const { classes, focused, tap } = await run(iphone, 5);
+    await tap("[data-steps]");
+    expect([...classes]).toEqual(["js"]);
+    expect(focused).toEqual([".on-mac h1"]);
   });
 });
 

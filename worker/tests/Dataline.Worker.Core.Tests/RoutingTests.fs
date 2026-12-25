@@ -23,3 +23,8 @@ let ``owner pages and actions are separate from the public routes`` () =
 let ``route names never carry a code or an id`` () =
     Assert.Equal("/join/{code}", template (route "GET" "/join/secretsecretsecretsecret"))
     Assert.Equal("/calls/{id}", template (route "GET" $"/calls/{id}"))
+
+[<Fact>]
+let ``a join link also works with a trailing slash`` () =
+    Assert.Equal(Join "secretsecretsecretsecret", route "GET" "/join/secretsecretsecretsecret/")
+    Assert.Equal(NotFound, route "GET" "/join//")
