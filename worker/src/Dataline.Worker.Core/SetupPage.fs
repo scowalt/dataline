@@ -88,10 +88,10 @@ let private connect (invitation: Invitation) =
               $"Click Connect until your browser asks. Click Allow or Open dataline, then Share. You're done when “Share call reports with {who}” is on."
           el "a" [ cls "go"; "href", $"dataline://link?code={invitation.Code}" ] [ text "Connect" ]
           stuck
-              [ [ text "Nothing happens? Click Connect again." ]
+              [ [ text "Nothing happens? Click Connect again. Still nothing? Do step 2 again." ]
                 [ text "“The address is invalid”? Do step 2 again, then click Connect." ]
                 [ text
-                      "Still nothing? Open this page in Safari. Some apps' own browsers block the button. To copy the link, click it, then press Command and C."
+                      "Still stuck? Open this page in Safari. Some apps' own browsers block the button. To copy the link, click it, then press Command and C."
                   pageLink invitation.PageUrl ]
                 [ text $"After that, tell {who} what you see." ] ] ]
 

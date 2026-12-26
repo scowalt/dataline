@@ -96,7 +96,7 @@ let ``step 3's help starts with clicking Connect again, before reinstalling`` ()
     let bullets = [ for found in Regex.Matches(help, "<li>([^<]*)") -> found.Groups.[1].Value ]
 
     Assert.Equal<string list>(
-        [ "Nothing happens? Click Connect again."
+        [ "Nothing happens? Click Connect again. Still nothing? Do step 2 again."
           "“The address is invalid”? Do step 2 again, then click Connect." ],
         List.truncate 2 bullets
     )
