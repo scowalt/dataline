@@ -12,10 +12,15 @@ struct CallsView<Home: View>: View {
         if let drop = calls.drop {
             DropView(steady: drop, perform: perform)
                 .padding()
+                .onAppear(perform: calls.dismissConfirmation)
         } else {
             VStack(spacing: 0) {
                 if case .after(let summary, let status) = calls.summary {
                     SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
+                        .padding()
+                        .onAppear(perform: calls.dismissConfirmation)
+                } else if let name = calls.confirmedRecipient {
+                    confirmation(sharingWith: name)
                         .padding()
                 } else {
                     home
@@ -23,6 +28,30 @@ struct CallsView<Home: View>: View {
                 ShareBox(calls: calls)
                     .padding([.horizontal, .bottom])
             }
+        }
+    }
+
+    private func confirmation(sharingWith name: String) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label {
+                    Text("Connected to \(name)")
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                Text("You're all set")
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("You can close this window. dataline keeps running in the menu bar. It checks your connection during Zoom calls and sends \(name) a report after each call.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button(action: calls.dismissConfirmation) {
+                Text("Done").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
         }
     }
 }

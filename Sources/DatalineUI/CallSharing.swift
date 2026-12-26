@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import DatalineCore
 import DatalineKit
 import DatalineSharing
@@ -24,6 +25,17 @@ public final class CallSharing {
 
     let consentRecipient: String?
     public var consent: Consent?
+
+    private enum SetupConfirmation {
+        case hidden, pending, ready
+    }
+
+    private var confirmation = SetupConfirmation.hidden
+
+    var confirmedRecipient: String? {
+        guard confirmation == .ready, case .on(let name) = state else { return nil }
+        return name
+    }
 
     private let sharing: Sharing
     private let session: CallSession
@@ -90,6 +102,16 @@ public final class CallSharing {
             }
         }
         #endif
+        NotificationCenter.default.addObserver(self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: nil)
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window.identifier?.rawValue.hasPrefix("main") == true else { return }
+        dismissConfirmation()
+    }
+
+    func dismissConfirmation() {
+        confirmation = .hidden
     }
 
     public func start() {
@@ -138,17 +160,21 @@ public final class CallSharing {
 
     public func open(_ url: URL) {
         guard let link = JoinLink(url), consent?.phase != .linking else { return }
+        dismissConfirmation()
         consent = Consent(link: link)
     }
 
     func share() {
         guard let asked = consent, asked.phase != .linking else { return }
         consent?.phase = .linking
+        confirmation = .pending
         change { [self] in
             do {
                 try await sharing.link(asked.link, openAtLogin: asked.openAtLogin)
+                confirmation = confirmation == .pending && state.isOn ? .ready : .hidden
                 consent = nil
             } catch {
+                dismissConfirmation()
                 consent?.phase = .failed(error as? Sharing.LinkProblem ?? .unreachable)
             }
         }
@@ -160,11 +186,13 @@ public final class CallSharing {
 
     func setSharing(_ on: Bool) {
         guard sample == nil else { return }
+        dismissConfirmation()
         change { await self.sharing.setSharing(on) }
     }
 
     func removeLink() {
         guard sample == nil else { return }
+        dismissConfirmation()
         session.forgetCalls()
         change { await self.sharing.remove() }
     }
