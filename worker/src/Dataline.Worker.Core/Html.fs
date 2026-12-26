@@ -12,7 +12,7 @@ let el tag attributes children = Element(tag, attributes, children)
 let text value = Text value
 let cls name = "class", name
 
-let private voids = set [ "br"; "input"; "link"; "meta" ]
+let private voids = set [ "br"; "img"; "input"; "link"; "meta" ]
 
 let escape (value: string) =
     value

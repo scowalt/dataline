@@ -749,7 +749,7 @@ let private setupPage =
         { SharingWith = "Scott"
           Code = "code"
           PageUrl = "https://dataline.example/join/code"
-          TestFlight = None }
+          CanDownload = false }
 
 [<Fact>]
 let ``the join page names a phone's hotspot among what is shared`` () =

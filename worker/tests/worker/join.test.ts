@@ -1,23 +1,23 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import wrangler from "../../wrangler.jsonc";
 import { type App, startApp } from "./support/client.ts";
 
-const testFlight = "https://testflight.apple.com/join/AbC123xy";
-const appStore = "https://apps.apple.com/app/testflight/id899247664?mt=12";
+const installer = "https://github.com/scowalt/dataline/releases/latest/download/Install-dataline.zip";
 
 let app: App;
-let withTestFlight: App;
+let released: App;
 beforeAll(async () => {
   app = await startApp();
-  withTestFlight = await startApp({ TESTFLIGHT_URL: testFlight });
+  released = await startApp({ DOWNLOAD_URL: installer });
 }, 300_000);
 afterAll(async () => {
   await app.stop();
-  await withTestFlight.stop();
+  await released.stop();
 });
 
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]*)"/g)].map((match) => match[1]!);
 const steps = (html: string) => [...html.matchAll(/<li><span[^>]*>\d<\/span><div><h2>([^<]*)<\/h2>/g)].map((match) => match[1]!);
-const threeSteps = ["Get TestFlight", "Get dataline", "Connect it to Scott"];
+const threeSteps = ["Download dataline", "Open Install dataline", "Connect it to Scott"];
 
 async function open(on: App) {
   const code = await on.invite("Sam");
@@ -27,17 +27,23 @@ async function open(on: App) {
 }
 
 describe("the setup page", () => {
-  test("with TESTFLIGHT_URL, all three steps have a button", async () => {
-    const { code, html } = await open(withTestFlight);
+  test("with DOWNLOAD_URL set, step 1 downloads the installer in the same tab", async () => {
+    const { code, response, html } = await open(released);
     expect(steps(html)).toEqual(threeSteps);
-    expect(links(html)).toEqual([appStore, testFlight, `dataline://link?code=${code}`]);
+    expect(links(html)).toEqual([installer, `dataline://link?code=${code}`]);
+    expect(html).not.toContain("target=");
+    expect(response.headers.get("referrer-policy")).toBe("same-origin");
   });
 
-  test("with TESTFLIGHT_URL empty, step 2 says dataline isn't ready", async () => {
+  test("with DOWNLOAD_URL empty, step 1 says dataline isn't ready", async () => {
     const { code, html } = await open(app);
     expect(steps(html)).toEqual(threeSteps);
-    expect(links(html)).toEqual([appStore, `dataline://link?code=${code}`]);
+    expect(links(html)).toEqual([`dataline://link?code=${code}`]);
     expect(html).toContain("dataline isn&#39;t ready to install yet.");
+  });
+
+  test("wrangler.jsonc holds no DOWNLOAD_URL but the release address", () => {
+    expect(["", installer]).toContain(wrangler.vars.DOWNLOAD_URL);
   });
 
   test("loading it again and again leaves the code usable", async () => {
@@ -51,7 +57,7 @@ describe("the setup page", () => {
     const code = await app.invite("Sam");
     const response = await app.get(`/join/${code}/`, {});
     expect(response.status).toBe(200);
-    expect(links(await response.text())).toEqual([appStore, `dataline://link?code=${code}`]);
+    expect(links(await response.text())).toEqual([`dataline://link?code=${code}`]);
     expect((await app.redeem(code)).status).toBe(200);
   });
 
@@ -73,7 +79,7 @@ describe("the setup page", () => {
   });
 
   test("without scripts, all three steps and the phone advice are there", async () => {
-    const { html } = await open(withTestFlight);
+    const { html } = await open(released);
     const unscripted = html.replace(/<script[\s\S]*?<\/script>/g, "");
     expect(steps(unscripted)).toEqual(threeSteps);
     expect(unscripted).toContain('<p class="unscripted">On a phone or tablet? Open this page on your Mac instead.</p>');
@@ -91,7 +97,8 @@ describe("the setup page", () => {
     );
     expect(html.match(/<script/g)).toHaveLength(1);
     expect(html.split("<style").length).toBe(html.split(`<style nonce="${nonce}">`).length);
-    expect(html).not.toMatch(/ on[a-z]+="| style="| src="/);
+    expect(html).not.toMatch(/ on[a-z]+="| style="/);
+    expect([...html.matchAll(/ src="([^":]*:[^",]*)/g)].map((match) => match[1])).toEqual(["data:image/png;base64"]);
 
     for (const path of ["/join/AAAAAAAAAAAAAAAAAAAAAA", "/links", "/"]) {
       const other = await app.get(path);
@@ -162,12 +169,12 @@ describe("the page's script", () => {
   });
 });
 
-describe("a TESTFLIGHT_URL that isn't on testflight.apple.com", () => {
+describe("a DOWNLOAD_URL that isn't the release address", () => {
   test("never becomes a link", async () => {
-    const hostile = await startApp({ TESTFLIGHT_URL: "https://testflight.apple.com.evil.example/join/AbC123" });
+    const hostile = await startApp({ DOWNLOAD_URL: "https://github.com.evil.example/Install-dataline.zip" });
     try {
       const { code, html } = await open(hostile);
-      expect(links(html)).toEqual([appStore, `dataline://link?code=${code}`]);
+      expect(links(html)).toEqual([`dataline://link?code=${code}`]);
       expect(html).not.toContain("evil.example");
     } finally {
       await hostile.stop();

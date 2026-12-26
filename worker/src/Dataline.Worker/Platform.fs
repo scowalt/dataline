@@ -63,8 +63,8 @@ type Env =
     [<Emit("$0.SHARING_WITH")>]
     abstract sharingWith: string option
 
-    [<Emit("$0.TESTFLIGHT_URL")>]
-    abstract testFlightUrl: string option
+    [<Emit("$0.DOWNLOAD_URL")>]
+    abstract downloadUrl: string option
 
     [<Emit("$0.ACCESS_ISSUER")>]
     abstract accessIssuer: string option

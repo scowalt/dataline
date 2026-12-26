@@ -19,7 +19,7 @@
   "vars": {
     "PUBLIC_ORIGIN": "https://dataline.scowalt.com",
     "SHARING_WITH": "Scott",
-    "TESTFLIGHT_URL": "",
+    "DOWNLOAD_URL": "",
     "ALERTS_URL": "https://alerts.scowalt.com",
     "ACCESS_ISSUER": "https://scowalt.cloudflareaccess.com",
     "ACCESS_AUD": "dc07dd18e7ecab66bb65d292a5cfc38a32e2853c2e65d8facbe1a440a432c730"

@@ -1,32 +1,17 @@
 module Dataline.Worker.Core.SetupPage
 
-open System.Text.RegularExpressions
 open Dataline.Worker.Core.Html
 
-let private testFlightInMacAppStore = "https://apps.apple.com/app/testflight/id899247664?mt=12"
+let downloadUrl =
+    "https://github.com/scowalt/dataline/releases/latest/download/Install-dataline.zip"
 
-type TestFlightLink =
-    private
-    | TestFlightLink of string
-
-    member this.Url =
-        let (TestFlightLink url) = this
-        url
-
-module TestFlightLink =
-    let parse (value: string) =
-        let url = value.Trim()
-
-        if Regex.IsMatch(url, @"^https://testflight\.apple\.com/join/[A-Za-z0-9]+$") then
-            Some(TestFlightLink url)
-        else
-            None
+let offersDownload (configured: string option) = configured = Some downloadUrl
 
 type Invitation =
     { SharingWith: string
       Code: string
       PageUrl: string
-      TestFlight: TestFlightLink option }
+      CanDownload: bool }
 
 let private script =
     """(()=>{
@@ -49,13 +34,6 @@ let private hint (value: string) = el "p" [ cls "hint" ] [ text value ]
 
 let private pageLink (url: string) = el "p" [ cls "address" ] [ text url ]
 
-let private newTab (style: string) (url: string) (label: string) =
-    el
-        "a"
-        [ cls style; "href", url; "target", "_blank"; "rel", "noopener noreferrer" ]
-        [ text label
-          el "span" [ cls "unseen" ] [ text " (opens in a new tab)" ] ]
-
 let private step (number: int) (title: string) (content: Node list) =
     el
         "li"
@@ -70,32 +48,34 @@ let private stuck (bullets: Node list list) =
         [ el "summary" [] [ text "Stuck on this step?" ]
           el "ul" [] [ for bullet in bullets -> el "li" [] bullet ] ]
 
-let private getTestFlight =
-    step
-        1
-        "Get TestFlight"
-        [ paragraph "Apple's free app for installing dataline. Install it, then come back here."
-          newTab "go first" testFlightInMacAppStore "Get TestFlight"
-          stuck
-              [ [ text "Browser asks to open the App Store? Say yes." ]
-                [ text "On a web page? Click View in Mac App Store." ]
-                [ text "Click Get (or a cloud with an arrow), then Install. It may ask for your Apple password." ]
-                [ text "Button says Open? You already have it." ] ] ]
-
-let private getDataline (who: string) (testFlight: TestFlightLink option) =
+let private download (who: string) (canDownload: bool) =
     let content =
-        match testFlight with
-        | Some link ->
-            [ paragraph "Click Get dataline. In TestFlight, click Accept if you see it, then Install. Then come back here."
-              newTab "go" link.Url "Get dataline"
+        if canDownload then
+            [ paragraph "It goes to your Downloads folder. If your browser asks, click Allow."
+              el "a" [ cls "go first"; "href", downloadUrl ] [ text "Download" ]
               stuck
-                  [ [ text "On a web page? Click View in TestFlight." ]
-                    [ text "Say yes to TestFlight's terms and automatic updates." ]
-                    [ text "No dataline in TestFlight? Click Get dataline again." ]
-                    [ text $"No Install button? Your Mac may be older than macOS 26. Tell {who}." ] ] ]
-        | None -> [ paragraph $"dataline isn't ready to install yet. Stop here and tell {who}." ]
+                  [ [ text "Asked whether to keep the file? Click Keep." ]
+                    [ text "Nothing seems to happen? Look in Downloads. It may already be there." ] ] ]
+        else
+            [ paragraph $"dataline isn't ready to install yet. Stop here and tell {who}." ]
 
-    step 2 "Get dataline" content
+    step 1 "Download dataline" content
+
+let private installer (who: string) =
+    step
+        2
+        "Open Install dataline"
+        [ paragraph "In Downloads, double-click Install dataline. Click Open if your Mac asks. When dataline opens, come back here."
+          el
+              "p"
+              [ cls "file" ]
+              [ el "img" [ "src", InstallerIcon.dataUrl; "alt", ""; "width", "32"; "height", "32" ] []
+                text "Install dataline" ]
+          stuck
+              [ [ text "Only see Install-dataline.zip? Double-click that first." ]
+                [ text "Where is Downloads? In the Dock, near the Trash, or in the side list of any Finder window." ]
+                [ text $"Says this Mac needs macOS 26? Stop and tell {who}." ]
+                [ text $"Anything else? Tell {who} what you see." ] ] ]
 
 let private connect (invitation: Invitation) =
     let who = invitation.SharingWith
@@ -108,7 +88,7 @@ let private connect (invitation: Invitation) =
           stuck
               [ [ text "Browser asks to open dataline? Say yes." ]
                 [ text
-                      "“The address is invalid”, or nothing happens? Do step 2 again, click Update if you see it, then Open. Then click Connect." ]
+                      "“The address is invalid”, or nothing happens? Do step 2 again, then click Connect." ]
                 [ text
                       "Still nothing? Open this page in Safari. Some apps' own browsers block the button. To copy the link, click it, then press Command and C."
                   pageLink invitation.PageUrl ]
@@ -154,7 +134,7 @@ let private onMac (invitation: Invitation) =
           el
               "ol"
               [ cls "setup-steps"; "role", "list" ]
-              [ getTestFlight; getDataline who invitation.TestFlight; connect invitation ]
+              [ download who invitation.CanDownload; installer who; connect invitation ]
           hint "dataline never sees your calls, who is on them, or anything said."
           shared who ]
 
