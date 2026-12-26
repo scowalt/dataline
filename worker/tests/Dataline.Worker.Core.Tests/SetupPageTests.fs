@@ -92,7 +92,8 @@ let ``step 2 pictures the file to open, with an icon that needs no request`` () 
 [<Fact>]
 let ``nothing sends anyone to TestFlight or the App Store`` () =
     for html in [ page installer; page ""; SetupPage.closed "n" "Sam"; SetupPage.unavailable "n" "Sam" ] do
-        Assert.DoesNotMatch("(?i)testflight|app ?store", html)
+        let besidesTheWarning = html.Replace("Says it isn't from the App Store?", "")
+        Assert.DoesNotMatch("(?i)testflight|app ?store", besidesTheWarning)
 
 [<Fact>]
 let ``the macOS requirement comes before the first step`` () =
