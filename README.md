@@ -172,11 +172,11 @@ One-time setup, with an App Store Connect team API key (App Manager role) in `AS
 
 ## Call reports
 
-The server for shared call reports is a Cloudflare Worker in `worker/`, at `dataline.scowalt.com`. It takes reports from a linked Mac, shows Scott which part of the path caused each drop, and raises one alert per call with trouble.
+The server for shared call reports is a Cloudflare Worker in `worker/`, at `dataline.scowalt.com`. It takes reports from a linked Mac, shows Scott which part of the path caused each drop, and alerts him about calls with trouble and Macs that stop checking in.
 
 | Path | Who | What |
 | --- | --- | --- |
-| `/` | Scott | Drops by cause, every call, and what to have them do |
+| `/` | Scott | Last contact with each linked Mac, drops by cause, every call, and what to have them do |
 | `/calls/<id>` | Scott | One call: the cause, the chain with the break, steps, drops and measurements. Opening it clears the alert. |
 | `/links` | Scott | Make a join link, stop sharing, delete a device and its reports |
 | `/join/<code>` | Public | The setup page: download dataline, open the installer, then connect it with `dataline://link?code=<code>`, and what gets shared. A phone or tablet is told to open it on the Mac. Loading it doesn't use the code. |
@@ -207,7 +207,13 @@ The report page and the overview take the meaning of each culprit and reason fro
 
 Sending the same call again replaces it, except that a report without `endedAt` never replaces a finished one. Fields outside this list are dropped. The Wi‑Fi network's name, the Mac's public address, location, meeting details, audio and video are never part of a report.
 
-The first finished report of a call with trouble raises a P2 alert, source `dataline`, key `call:<id>`, with no name, provider or address in it. A cron every 5 minutes retries alerts and clears that failed. A daily cron deletes reports 180 days after they arrived and expired join codes, then sends the heartbeat `dataline/upkeep`. D1's Time Travel can keep a deleted report for up to 30 more days, which the join page says.
+The first finished report of a call with trouble raises a P2 alert, source `dataline`, key `call:<id>`, with no name, provider or address in it. If the Worker can't raise or clear a call alert, it retries every 5 minutes.
+
+At 09:23 UTC each day, the Worker checks for linked Macs with no contact for more than 3 days. The private overview uses the same rule. The Worker counts from the latest link, check-in, or report receipt. It uses the time the server received the report, not the time of the call. An update to the same call counts as a check-in without extending report retention. Sharing may be paused, or the Mac may be asleep or offline. The Mac sends nothing extra.
+
+One silent P2 alert covers all such Macs, key `dataline:quiet-macs`. It links to the private overview without naming any Mac or person. The Worker asks the router to clear it when the last quiet Mac makes contact, stops sharing on the server, or is deleted. The router suppresses repeat notifications. Detection, clearing, and retries after a router error can each take until the next daily check.
+
+The same daily cron deletes reports 180 days after they first arrived and expired join codes, then sends the heartbeat `dataline/upkeep`. D1's Time Travel can keep a deleted report for up to 30 more days, which the join page says.
 
 ### Build and test
 

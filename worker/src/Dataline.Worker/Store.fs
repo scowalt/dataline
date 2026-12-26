@@ -122,12 +122,21 @@ let saveCall (db: Database) (deviceId: string) (callId: string) (report: Report.
                    box (Report.serialize report)
                    box alert |]
 
-        let! rows = query db "SELECT device_id, alert FROM calls WHERE id = ?1" [| box callId |]
+        let! rows = query db "SELECT device_id, alert, received_at FROM calls WHERE id = ?1" [| box callId |]
 
-        return
-            match Array.tryHead rows with
-            | Some row when textOf row "device_id" = deviceId -> Stored(textOf row "alert" = "owed")
-            | _ -> NotTheirs
+        match Array.tryHead rows with
+        | Some row when textOf row "device_id" = deviceId ->
+            if numberOf row "received_at" < now then
+                do!
+                    execute
+                        db
+                        """UPDATE devices SET checked_in_at = ?2
+                           WHERE id = ?1 AND revoked_at IS NULL AND (checked_in_at IS NULL OR checked_in_at < ?2)"""
+                        [| box deviceId; box now |]
+                    |> Async.Ignore
+
+            return Stored(textOf row "alert" = "owed")
+        | _ -> return NotTheirs
     }
 
 let claimAlert (db: Database) (callId: string) (now: float) =
@@ -205,9 +214,25 @@ let private summarySql =
        ) ELSE report END AS report
        FROM calls ORDER BY started_at DESC"""
 
+let private contactColumns =
+    """linked_at, revoked_at, checked_in_at,
+       (SELECT MAX(received_at) FROM calls WHERE device_id = devices.id) AS report_received_at"""
+
+let private contactOf (row: objnull) : Contact.History =
+    { LinkedAt = numberOf row "linked_at"
+      RevokedAt = numberOption row "revoked_at"
+      CheckedInAt = numberOption row "checked_in_at"
+      ReportReceivedAt = numberOption row "report_received_at" }
+
+let contacts (db: Database) =
+    async {
+        let! rows = query db $"SELECT {contactColumns} FROM devices" [||]
+        return Array.map contactOf rows
+    }
+
 let overview (db: Database) =
     async {
-        let! devices = query db "SELECT id, name, linked_at, revoked_at, checked_in_at FROM devices" [||]
+        let! devices = query db $"SELECT id, name, {contactColumns} FROM devices" [||]
         let! calls = query db summarySql [||]
 
         let read =
@@ -236,9 +261,7 @@ let overview (db: Database) =
                   let id = textOf row "id"
 
                   { OverviewPage.Name = textOf row "name"
-                    OverviewPage.LinkedAt = numberOf row "linked_at"
-                    OverviewPage.RevokedAt = numberOption row "revoked_at"
-                    OverviewPage.CheckedInAt = numberOption row "checked_in_at"
+                    OverviewPage.Contact = contactOf row
                     OverviewPage.Calls =
                       byDevice
                       |> Map.tryFind id
@@ -253,7 +276,7 @@ let devices (db: Database) =
         let! rows =
             query
                 db
-                """SELECT id, name, linked_at, revoked_at, checked_in_at, app_version,
+                $"""SELECT id, name, {contactColumns}, app_version,
                           (SELECT COUNT(*) FROM calls WHERE device_id = devices.id) AS calls
                    FROM devices ORDER BY revoked_at IS NOT NULL, linked_at DESC"""
                 [||]
@@ -262,9 +285,7 @@ let devices (db: Database) =
             [ for row in rows ->
                   { LinkPages.Id = textOf row "id"
                     LinkPages.Name = textOf row "name"
-                    LinkPages.LinkedAt = numberOf row "linked_at"
-                    LinkPages.RevokedAt = numberOption row "revoked_at"
-                    LinkPages.CheckedInAt = numberOption row "checked_in_at"
+                    LinkPages.Contact = contactOf row
                     LinkPages.AppVersion = textOption row "app_version"
                     LinkPages.Calls = int (numberOf row "calls") } ]
     }

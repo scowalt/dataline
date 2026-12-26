@@ -11,12 +11,9 @@ type DeviceCall = { Id: string; Report: CallReport }
 
 type DeviceView =
     { Name: string
-      LinkedAt: Instant
-      RevokedAt: Instant option
-      CheckedInAt: Instant option
+      Contact: Contact.History
       Calls: DeviceCall list }
 
-let private quietAfter = 3.0 * 86400.0
 let private shownCalls = 12
 
 let private dropsOf (clock: Clock) (calls: DeviceCall list) : Pattern.Drop list =
@@ -31,12 +28,15 @@ let private dropsOf (clock: Clock) (calls: DeviceCall list) : Pattern.Drop list 
                 Day = monthDay (zone.At incident.StartedAt) } ])
 
 let private lastSeen (now: Instant) (device: DeviceView) =
-    match device.RevokedAt, device.CheckedInAt with
-    | Some revoked, _ -> $"Sharing ended {ago now revoked}."
-    | None, None -> "dataline hasn't checked in yet."
-    | None, Some checkedIn when now - checkedIn > quietAfter ->
-        $"dataline last checked in {ago now checkedIn}. It may not be running."
-    | None, Some checkedIn -> $"dataline last checked in {ago now checkedIn}."
+    let contact = device.Contact
+
+    let status =
+        match contact.RevokedAt, contact.CheckedInAt, contact.ReportReceivedAt with
+        | Some revoked, _, _ -> $"Sharing ended {ago now revoked}."
+        | None, None, None -> $"Linked {ago now contact.LinkedAt}. dataline hasn't checked in yet."
+        | _ -> $"Last contact {ago now (Contact.latest contact)}."
+
+    if Contact.isQuiet now contact then $"{status} {Contact.explanation}" else status
 
 let private tallyChart (counts: Pattern.Tally) =
     let most = counts |> List.map snd |> List.max |> max 1
@@ -178,10 +178,10 @@ let private deviceSheet (clock: Clock) (now: Instant) (device: DeviceView) =
 let render (nonce: string) (clock: Clock) (now: Instant) (devices: DeviceView list) =
     let visible =
         devices
-        |> List.filter (fun device -> device.RevokedAt.IsNone || not device.Calls.IsEmpty)
+        |> List.filter (fun device -> device.Contact.RevokedAt.IsNone || not device.Calls.IsEmpty)
         |> List.sortByDescending (fun device ->
             match device.Calls with
-            | [] -> device.LinkedAt
+            | [] -> device.Contact.LinkedAt
             | calls -> calls |> List.map (fun call -> call.Report.StartedAt) |> List.max)
 
     let body =

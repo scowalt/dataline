@@ -104,8 +104,8 @@ describe("check-ins", () => {
     const sam = await app.link("Checker");
     expect(await (await app.get("/")).text()).toContain("dataline hasn&#39;t checked in yet.");
     expect((await app.device(sam.token, "POST", "/v1/checkin", '{"appVersion":"0.2.0"}')).status).toBe(204);
-    expect(await (await app.get("/")).text()).toContain("dataline last checked in less than an hour ago.");
-    await app.worker.sql(`UPDATE devices SET checked_in_at = unixepoch() - 5 * 86400 WHERE id = '${sam.id}'`);
-    expect(await (await app.get("/")).text()).toContain("5 days ago. It may not be running.");
+    expect(await (await app.get("/")).text()).toContain("Last contact less than an hour ago.");
+    await app.worker.sql(`UPDATE devices SET linked_at = unixepoch() - 6 * 86400, checked_in_at = unixepoch() - 5 * 86400 WHERE id = '${sam.id}'`);
+    expect(await (await app.get("/")).text()).toContain("Last contact 5 days ago. Sharing may be paused, or the Mac may be asleep or offline.");
   });
 });

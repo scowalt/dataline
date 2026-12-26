@@ -33,12 +33,20 @@ let private post (env: Env) (event: string) (url: string -> string) (body: strin
         | Some(alertsUrl, headers) -> return! delivered event (send "POST" (url alertsUrl) headers body)
     }
 
-let clearAlert (env: Env) (callId: string) =
-    post env "alert_clear" Alerts.clearUrl (Some(Alerts.clearBody callId))
+let private sendAlert (env: Env) (alert: Alerts.Alert) =
+    let body = Alerts.raiseBody (defaultArg env.publicOrigin "") alert
+    post env "alert_raise" Alerts.raiseUrl (Some body)
+
+let clearAlert (env: Env) (alert: Alerts.Alert) =
+    post env "alert_clear" Alerts.clearUrl (Some(Alerts.clearBody alert))
+
+let reconcileQuietMacs (env: Env) (anyQuiet: bool) =
+    let reconcile = if anyQuiet then sendAlert else clearAlert
+    reconcile env Alerts.QuietMacs |> Async.Ignore
 
 let clearRequested (env: Env) (callId: string) =
     async {
-        let! cleared = clearAlert env callId
+        let! cleared = clearAlert env (Alerts.Call callId)
 
         if cleared then
             do! Store.alertCleared env.db callId
@@ -49,8 +57,7 @@ let raiseAlert (env: Env) (callId: string) =
         let! claimed = Store.claimAlert env.db callId (nowSeconds ())
 
         if claimed then
-            let body = Alerts.raiseBody (defaultArg env.publicOrigin "") callId
-            let! sent = post env "alert_raise" Alerts.raiseUrl (Some body)
+            let! sent = sendAlert env (Alerts.Call callId)
 
             if not sent then
                 do! Store.releaseAlert env.db callId
