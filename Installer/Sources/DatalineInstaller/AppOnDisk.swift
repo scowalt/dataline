@@ -33,12 +33,37 @@ public struct AppOnDisk: Sendable {
     }
 
     public func isDownload(signedBy team: String) -> Bool {
-        isSigned(meeting: """
-            identifier "\(Self.bundleID)" and anchor apple generic \
-            and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
-            and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
-            and certificate leaf[subject.OU] = "\(team)"
-            """)
+        isSigned(meeting: Self.developerID(Self.bundleID, team: team))
+    }
+
+    public static func developerID(_ identifier: String, team: String) -> String {
+        """
+        identifier "\(identifier)" and anchor apple generic \
+        and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
+        and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
+        and certificate leaf[subject.OU] = "\(team)"
+        """
+    }
+
+    public func verifiedVersion(team: String, service: String) throws -> String {
+        let helper = AppOnDisk(url: url.appendingPathComponent("Contents/XPCServices/\(service).xpc"))
+        guard let version = info?["CFBundleShortVersionString"] as? String, UpdateRelease.stable(version),
+              info?["CFBundleExecutable"] as? String == "dataline", info?["LSUIElement"] as? Bool == true,
+              compatible(team: team, id: Self.bundleID, version: version),
+              helper.compatible(team: team, id: service, version: version) else { throw Problem.damagedDownload }
+        return version
+    }
+
+    private func compatible(team: String, id: String, version: String) -> Bool {
+        guard let info, info["CFBundleIdentifier"] as? String == id,
+              info["CFBundleVersion"] as? String == version, info["CFBundleShortVersionString"] as? String == version,
+              let minimum = info["LSMinimumSystemVersion"] as? String, let required = AppVersion(minimum),
+              let architectures = Bundle(url: url)?.executableArchitectures,
+              architectures.contains(NSNumber(value: NSBundleExecutableArchitectureARM64)),
+              architectures.contains(NSNumber(value: NSBundleExecutableArchitectureX86_64)) else { return false }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        guard let current = AppVersion("\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"), current >= required else { return false }
+        return isSigned(meeting: Self.developerID(id, team: team) + " and notarized")
     }
 
     private var info: NSDictionary? {

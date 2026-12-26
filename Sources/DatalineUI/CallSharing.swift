@@ -92,7 +92,7 @@ public final class CallSharing {
 
     public func start() {
         guard sample == nil else { return }
-        Task { await session.start() }
+        change { await self.session.start() }
         Task {
             for await _ in PathChanges.stream() {
                 await sharing.sendWhatIsDue()
@@ -122,6 +122,17 @@ public final class CallSharing {
     }
 
     public var isInDrop: Bool { drop != nil }
+    public var canRestart: Bool { consent == nil && !session.isRecording && pendingChanges == 0 }
+
+    private var pendingChanges = 0
+
+    private func change(_ work: @escaping @MainActor () async -> Void) {
+        pendingChanges += 1
+        Task {
+            defer { pendingChanges -= 1 }
+            await work()
+        }
+    }
 
     public func open(_ url: URL) {
         guard let link = JoinLink(url), consent?.phase != .linking else { return }
@@ -131,7 +142,7 @@ public final class CallSharing {
     func share() {
         guard let asked = consent, asked.phase != .linking else { return }
         consent?.phase = .linking
-        Task {
+        change { [self] in
             do {
                 try await sharing.link(asked.link, openAtLogin: asked.openAtLogin)
                 consent = nil
@@ -147,13 +158,13 @@ public final class CallSharing {
 
     func setSharing(_ on: Bool) {
         guard sample == nil else { return }
-        Task { await sharing.setSharing(on) }
+        change { await self.sharing.setSharing(on) }
     }
 
     func removeLink() {
         guard sample == nil else { return }
         session.forgetCalls()
-        Task { await sharing.remove() }
+        change { await self.sharing.remove() }
     }
 
     func dismissSummary() {

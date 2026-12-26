@@ -8,6 +8,16 @@ private actor FakeRecorder: CallRecorder {
     private var last: CallRecord
     private var sinks: (save: @Sendable (CallRecord) async -> Void, changed: @Sendable (CallRecord) async -> Void)?
     private(set) var isDone = false
+    private var finishing: CheckedContinuation<Void, Never>?
+    var waitingToFinish: Bool { finishing != nil }
+    var pauseAtEnd = false
+
+    func delayFinish() { pauseAtEnd = true }
+
+    func finish() {
+        finishing?.resume()
+        finishing = nil
+    }
 
     init(start: Date) {
         record = callRecord(start: start, finished: false)
@@ -23,6 +33,7 @@ private actor FakeRecorder: CallRecorder {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(5))
         }
+        if pauseAtEnd { await withCheckedContinuation { finishing = $0 } }
         await save(last)
         isDone = true
         return last
@@ -104,6 +115,22 @@ private final class Call {
 
 @MainActor
 @Suite struct CallSessionTests {
+    @Test func recordingIncludesTheFinalSaveButNotIdleListening() async throws {
+        let call = try await Call(LinkRig())
+        #expect(call.session.isWatching)
+        #expect(!call.session.isRecording)
+        await call.join()
+        #expect(call.session.isRecording)
+        let recorder = call.recorders[0]
+        await recorder.delayFinish()
+        async let left: Void = call.leave()
+        #expect(await waitUntil { await recorder.waitingToFinish })
+        #expect(call.session.isRecording)
+        await recorder.finish()
+        await left
+        #expect(await waitUntil { await !call.session.isRecording })
+    }
+
     @Test func linkingDuringACallMovesTheRecordingToTheNewLink() async throws {
         let call = try await Call(LinkRig())
         await call.join()

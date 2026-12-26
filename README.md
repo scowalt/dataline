@@ -110,7 +110,7 @@ The installer asks nothing and makes no network requests:
 | It finds | It does |
 | --- | --- |
 | No dataline | Copies dataline to `/Applications`, or to `~/Applications` if that can't be written |
-| An older download of dataline | Quits it, replaces it and opens the new one. Sharing, the token and open at login stay. This is how someone updates. |
+| An older download of dataline | Quits it, replaces it and opens the new one. Sharing, the token and open at login stay. |
 | The same or a newer version, one from TestFlight, or one it can't change | Leaves it and opens it |
 | A broken dataline that can still be identified by its bundle ID | Replaces it |
 | Anything else with the name `dataline.app` | Leaves it and uses the other folder, or says that both names are taken |
@@ -119,6 +119,18 @@ The installer asks nothing and makes no network requests:
 It copies dataline next to its final place, checks the copy's signature, and swaps the two in one step, so a failure leaves the old copy or the new one, complete. The copy has no quarantine flag, because the person has already approved the notarized installer. It then makes sure that `dataline://` links open that copy.
 
 The installer carries dataline as `Contents/Helpers/dataline.payload`. With the name `dataline.app`, macOS finds it inside Downloads and sends `dataline://` links to it.
+
+### Automatic updates
+
+If you installed the 0.2.0 download, open the new installer once. After that, leave dataline running and close its window. It updates in the menu bar without asking, even if you never linked it or turned off sharing. TestFlight and the App Store still manage their own updates.
+
+The Mac download waits for 45 quiet seconds after launch, wake, or activity. It waits through a Zoom call, a report's final save, a link request, and changes to sharing. It checks for any microphone or speaker use by the Zoom app, even before a muted call counts for a report. It also looks for Zoom's meeting helper, not the idle Zoom app. It waits if it can't read audio activity. It doesn't listen to or record sound. A meeting in a browser, or one without computer audio or a recognizable meeting helper, can go undetected.
+
+When quiet, dataline checks [the latest public release](https://api.github.com/repos/scowalt/dataline/releases/latest) and repeats every six hours. GitHub sees the request, including the network's public IP address, and the asset requested if there's an update. No sign-in, link code, token, or report goes to GitHub. The check uses no analytics service.
+
+Only the direct download contains the update helper. The sandboxed app asks this signed helper to update its own copy in `/Applications` or `~/Applications`. It can't supply a path or a download address. The helper checks GitHub's SHA-256 digest before it reads the archive. It requires a newer version, both Mac architectures, a compatible macOS version, and notarized Developer ID signatures from the same team. It shares a lock with the manual installer.
+
+The app checks again before the helper downloads the update, before it swaps the two copies, and before the old app quits. The new copy opens without taking focus and waits for the old one to finish. If it can't launch or a call starts in the meantime, the helper swaps the old copy back. A call starting mid-update only delays the next attempt until another quiet period. A failed check or launch waits 15 minutes and then requires another quiet period. If the app can't write to its folder, move it to a writable Applications folder or run the installer again between calls. No password prompt comes from the updater.
 
 ### Release
 
@@ -129,7 +141,14 @@ scripts/mac-download version                           # the version the next re
 scripts/mac-download build --unsigned 0.0.1 out.zip    # what a pull request builds
 scripts/mac-download build 0.0.1 out.zip               # signed and notarized
 scripts/mac-download check 0.0.1 out.zip               # contents, versions, no build paths, signatures, notarization, Gatekeeper
+scripts/mac-download archive out.zip dataline.aar      # same stapled app as in the zip, for the updater
 ```
+
+The release includes both `Install-dataline.zip` for people and `dataline.aar` for the helper. The latter is a raw Apple Archive of the same signed app, without ownership or extended attributes. The release check compares its extracted files with the installer payload. Only `scripts/mac-download` builds the host with `DIRECT_DOWNLOAD` and embeds the helper.
+
+Run `Mac/Tests/window-lifecycle` from a Mac desktop session to test a normal launch, a simulated login and a silent restart. It builds a separate test app, closes and reopens its window twice, and checks that an unavailable replacement gets a 15-minute delay. It doesn’t register a login item.
+
+To test a published update, use a separate Mac account without a link or another copy of dataline. Build and check a signed download from the same source with a lower version. Open that installer, close the dataline window, and keep another app in front. While in a native Zoom meeting, check that the version in Finder and the process in Activity Monitor stay the same. Leave the meeting. After the quiet period, check that the version matches the release, only one dataline remains, and no window appeared. The Core tests cover muted audio, lost observations, and the last report save. The Installer tests cover rejected releases, bad archives, and a failed relaunch.
 
 The version is the next patch after the highest `v` tag, or `VERSION` when that is higher. A commit that lacks the newest release's commit can't be released. If a workflow file changes on `main` while a release runs, GitHub refuses that release and nothing is published; start the workflow by hand on `main`.
 

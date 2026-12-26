@@ -42,6 +42,7 @@ public final class CallSession {
     }
 
     public var isWatching: Bool { watcher.isWatching }
+    public var isRecording: Bool { watcher.isRecording }
 
     public func start() async {
         await sharing.start()

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+rsync -a --exclude=.build --exclude='*.xcodeproj' Core Installer Mac Sources Support Package.swift "$work/"
+cd "$work"
+cp Mac/Tests/WindowLifecycle.swift Mac/Sources/
+sed -i '' -e 's/com\.scowalt\.dataline/com.scowalt.dataline.lifecycle/g' -e 's/CFBundleURLSchemes: \[dataline\]/CFBundleURLSchemes: [dataline-lifecycle]/' Mac/project.yml
+(cd Mac && xcodegen generate --quiet)
+xcodebuild -jobs 2 -project Mac/DatalineMac.xcodeproj -scheme DatalineMac -configuration Debug \
+  -destination "platform=macOS,arch=$(uname -m)" ONLY_ACTIVE_ARCH=YES -derivedDataPath "$work/build" -quiet \
+  CODE_SIGN_IDENTITY=- "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) DEBUG DIRECT_DOWNLOAD" build
+app=$work/build/Build/Products/Debug/dataline.app
+codesign --force --sign - --entitlements Mac/Support/DatalineMac.entitlements "$app"
+run() {
+  local mode=$1
+  shift
+  echo "$mode"
+  open -W -n -g --stdout "$work/$mode.log" "$app" "$@"
+  if ! grep -Fx 'Stayed running through two reopens and closes' "$work/$mode.log"; then
+    echo "$mode: dataline quit early or failed to reopen" >&2
+    tail -10 "$work/$mode.log" >&2
+    exit 1
+  fi
+}
+run normal
+run login --args -atLogin
+run replacement --env DATALINE_REPLACES=0

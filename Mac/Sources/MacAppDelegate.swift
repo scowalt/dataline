@@ -1,8 +1,13 @@
 import AppKit
 import DatalineUI
+import Observation
 
+@Observable
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     let calls = CallSharing(arguments: ProcessInfo.processInfo.arguments)
+    #if DIRECT_DOWNLOAD
+    var showsMenu = DownloadUpdates.previous == nil
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -12,7 +17,11 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         }
         HeadlessWatch.startIfAsked(arguments, calls: calls)
         #endif
+        #if DIRECT_DOWNLOAD
+        Task { await DownloadUpdates(calls: calls).start { self.showsMenu = true } }
+        #else
         calls.start()
+        #endif
         if openedAtLogin {
             DispatchQueue.main.async {
                 for window in NSApp.windows where window.identifier?.rawValue.hasPrefix("main") == true {

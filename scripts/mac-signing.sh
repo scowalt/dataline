@@ -47,17 +47,18 @@ identity_named() {
 
 build_release() {
   local scheme=$1 version=$2 number=$3
+  shift 3
   (cd "$root/Mac" && xcodegen generate --quiet)
   xcodebuild -project "$root/Mac/DatalineMac.xcodeproj" -scheme "$scheme" -configuration Release \
     -destination generic/platform=macOS -derivedDataPath "$work/DerivedData" -quiet \
-    CODE_SIGN_IDENTITY=- MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$number" build
+    CODE_SIGN_IDENTITY=- MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$number" "$@" build
 }
 
 sign_app() {
   local app=$1 identity=$2
   shift 2
   find "$app/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.xpc' \) \
-    -not -path "$app/Contents/*.app/*" -print0 |
+    -not -path "$app/Contents/*.app/*" -not -path "$app/Contents/*.payload/*" -print0 |
     while IFS= read -r -d '' nested; do
       codesign --force --sign "$identity" --keychain "$keychain" --options runtime "$nested"
     done
