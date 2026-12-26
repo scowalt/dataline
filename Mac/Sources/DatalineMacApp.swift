@@ -34,10 +34,16 @@ struct DatalineMacApp: App {
         return MenuBarExtra { home } label: { menuLabel }
     }
 
+    @ViewBuilder
     private var menuLabel: some View {
-        MenuBarLabel(symbol: symbol, calls: calls)
+        let label = MenuBarLabel(symbol: symbol, calls: calls)
             .task { await model.watchNetwork() }
             .task { await refreshEveryMinute() }
+        #if DIRECT_DOWNLOAD
+        if delegate.showsMenu { label }
+        #else
+        label
+        #endif
     }
 
     var home: some View {
