@@ -131,7 +131,7 @@ let private onMac (invitation: Invitation) =
               [ cls "lede" ]
               [ text $"dataline is a small app that tells {who} why your Zoom calls cut out." ]
           el "p" [ cls "unscripted" ] [ text "On a phone or tablet? Open this page on your Mac instead." ]
-          el "p" [ cls "needs" ] [ text $"Needs macOS 26 or newer: Apple menu, About This Mac. Older? Stop and tell {who}." ]
+          el "p" [ cls "needs" ] [ text "The installer checks your macOS version for you." ]
           el
               "ol"
               [ cls "setup-steps"; "role", "list" ]

@@ -108,10 +108,13 @@ let ``nothing sends anyone to TestFlight or the App Store`` () =
         Assert.DoesNotMatch("(?i)testflight|app ?store", besidesTheWarning)
 
 [<Fact>]
-let ``the macOS requirement comes before the first step`` () =
-    let html = page ""
-    let needs = html.IndexOf "Needs macOS 26 or newer: Apple menu, About This Mac. Older? Stop and tell Sam."
-    Assert.InRange(needs, 1, html.IndexOf "<h2>Download dataline</h2>")
+let ``the installer checks macOS and the page offers help for older Macs`` () =
+    for html in [ page installer; page "" ] do
+        let notice = html.IndexOf "The installer checks your macOS version for you."
+        Assert.InRange(notice, 1, html.IndexOf "<h2>Download dataline</h2>")
+        Assert.DoesNotContain("About This Mac", html)
+        Assert.DoesNotContain("Needs macOS 26 or newer", html)
+        Assert.Matches(@"Says this Mac needs macOS 26\? Stop and tell [^<.]+\.", html)
 
 [<Fact>]
 let ``a phone gets the link to send or copy, and no step buttons`` () =
