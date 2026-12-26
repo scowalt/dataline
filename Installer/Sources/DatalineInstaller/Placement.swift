@@ -39,7 +39,10 @@ public struct Placement {
         }
         guard isIntact(staged) else { throw Problem.damagedDownload }
         try await beforeSwap()
-        let how = files.fileExists(atPath: app.path) ? RENAME_SWAP : RENAME_EXCL
+        let target = AppOnDisk(url: app)
+        guard target.isMissing || target.isDataline else { throw Problem.couldNotInstall }
+        guard isIntact(staged) else { throw Problem.damagedDownload }
+        let how = target.isMissing ? RENAME_EXCL : RENAME_SWAP
         guard renamex_np(staged.path, app.path, UInt32(how)) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }
 

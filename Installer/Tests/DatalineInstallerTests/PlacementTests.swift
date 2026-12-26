@@ -158,6 +158,56 @@ final class PlacementTests {
         #expect(!place.canChange)
     }
 
+    @Test(arguments: ["folder", "file", "iPhone app", "dead symlink", "unreadable Info.plist"])
+    func whatIsNotDatalineIsNeverReplaced(kind: String) async throws {
+        let app = folder.appendingPathComponent(AppOnDisk.fileName)
+        switch kind {
+        case "folder":
+            try files.createDirectory(at: app, withIntermediateDirectories: false)
+            try Data("mine".utf8).write(to: app.appendingPathComponent("notes.txt"))
+        case "file":
+            try Data("mine".utf8).write(to: app)
+        case "iPhone app":
+            let inner = app.appendingPathComponent("Wrapper/Other.app")
+            try files.createDirectory(at: inner, withIntermediateDirectories: true)
+            try (["CFBundleIdentifier": "com.example.phone"] as NSDictionary).write(to: inner.appendingPathComponent("Info.plist"))
+            try files.createSymbolicLink(atPath: app.appendingPathComponent("WrappedBundle").path, withDestinationPath: "Wrapper/Other.app")
+        case "dead symlink":
+            try files.createSymbolicLink(atPath: app.path, withDestinationPath: "/nowhere/dataline.app")
+        default:
+            try Data("not a plist".utf8).write(to: makeApp("1.0", in: folder).appendingPathComponent("Contents/Info.plist"))
+        }
+        #expect(AppOnDisk(url: app).found(signedBy: "ABCDE12345") == .unrelated)
+        let before = try run("/usr/bin/find", folder.path, "-ls")
+        let source = try makeApp("new", in: root)
+
+        await #expect(throws: Problem.couldNotInstall) {
+            try await Placement(folder: self.folder).put(source, isIntact: { _ in true }, beforeSwap: {})
+        }
+
+        #expect(try run("/usr/bin/find", app.path, "-ls").split(separator: "\n").allSatisfy { before.contains($0) })
+        #expect(try names(in: folder) == [AppOnDisk.fileName])
+    }
+
+    @Test func aCopyThatChangesWhileTheOldAppQuitsIsNotSwappedIn() async throws {
+        let source = try makeApp("new", in: root)
+        _ = try makeApp("old", in: folder)
+        func version(of app: URL) -> String? {
+            NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
+        }
+
+        await #expect(throws: Problem.damagedDownload) {
+            try await Placement(folder: self.folder).put(source, isIntact: { version(of: $0) == "new" }, beforeSwap: {
+                let stage = try #require(try self.names(in: self.folder).first { $0 != AppOnDisk.fileName })
+                let staged = self.folder.appendingPathComponent("\(stage)/\(AppOnDisk.fileName)/Contents/Info.plist")
+                try (["CFBundleShortVersionString": "changed"] as NSDictionary).write(to: staged)
+            })
+        }
+
+        #expect(marker(in: folder) == "old")
+        #expect(try names(in: folder) == [AppOnDisk.fileName])
+    }
+
     @Test func whatIsInTheFolderIsRecognised() throws {
         let team = "ABCDE12345"
         let app = AppOnDisk(url: folder.appendingPathComponent(AppOnDisk.fileName))

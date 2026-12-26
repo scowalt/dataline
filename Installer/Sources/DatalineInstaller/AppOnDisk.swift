@@ -17,10 +17,19 @@ public struct AppOnDisk: Sendable {
     }
 
     public func found(signedBy team: String?) -> FoundApp {
-        guard (try? url.checkResourceIsReachable()) == true else { return .nothing }
-        if let info, info["CFBundleIdentifier"] as? String != Self.bundleID { return .unrelated }
+        if isMissing { return .nothing }
+        guard isDataline else { return .unrelated }
         if let team, isDownload(signedBy: team), let version { return .download(version) }
         return isSigned(meeting: nil) ? .signedByAnotherStore : .broken
+    }
+
+    var isMissing: Bool {
+        var status = stat()
+        return lstat(url.path, &status) != 0 && errno == ENOENT
+    }
+
+    var isDataline: Bool {
+        info?["CFBundleIdentifier"] as? String == Self.bundleID
     }
 
     public func isDownload(signedBy team: String) -> Bool {

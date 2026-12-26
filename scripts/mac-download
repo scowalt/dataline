@@ -71,6 +71,7 @@ build() {
   installer=$work/DerivedData/Build/Products/Release/$installer_name
   carried=$installer/$carried_path
   mv "$installer/Contents/Helpers/dataline.app" "$carried"
+  strip -S "$carried/Contents/MacOS/dataline" "$installer/Contents/MacOS/Install dataline"
 
   if [[ $signed == yes ]]; then
     sign_app "$carried" "$identity" --timestamp --entitlements "$root/Mac/Support/DatalineMac.entitlements"
@@ -134,6 +135,10 @@ check() {
   make_work_folder
   ditto -x -k "$zip" "$work/zip"
   expect "the zip's contents" "$(ls -A "$work/zip")" "$installer_name"
+  if LC_ALL=C grep -raqE '/Users/[^/]+/|/var/folders/' "$work/zip"; then
+    fail "the zip holds a path of the Mac that built it"
+  fi
+  echo "ok: the zip holds no path of the Mac that built it"
   installer=$work/zip/$installer_name
   carried=$work/installed/dataline.app
   mkdir "$work/installed"

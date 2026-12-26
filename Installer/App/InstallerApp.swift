@@ -18,7 +18,8 @@ final class InstallerApp: NSObject, NSApplicationDelegate {
                 #if DEBUG
                 if let problem = DebugArguments.problemToShow { throw problem }
                 #endif
-                try await install()
+                try await OneAtATime(lock: FileManager.default.temporaryDirectory.appendingPathComponent("com.scowalt.dataline.installer.lock"))
+                    .run(install)
             } catch {
                 log.error("\(String(describing: error), privacy: .public)")
                 show(error as? Problem ?? .couldNotInstall)

@@ -80,7 +80,8 @@ struct InstallPlanTests {
 
     @Test func anUnrelatedAppWithTheSameNameIsLeftAlone() {
         #expect(plan(shared: .unrelated) == .put(in: own))
-        #expect(plan(shared: .unrelated, own: .unrelated) == .stop(.couldNotInstall))
+        #expect(plan(shared: .unrelated, own: .unrelated) == .stop(.nameTaken))
+        #expect(plan(shared: .unrelated, ownCanChange: false) == .stop(.couldNotInstall))
     }
 
     @Test func versionsCompareByNumber() throws {

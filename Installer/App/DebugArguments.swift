@@ -9,6 +9,7 @@ enum DebugArguments {
             "macTooOld": .macTooOld("15.5"),
             "damagedDownload": .damagedDownload,
             "noSpace": .noSpace,
+            "nameTaken": .nameTaken,
             "couldNotInstall": .couldNotInstall,
             "couldNotOpen": .couldNotOpen,
         ]

@@ -55,6 +55,7 @@ public enum Problem: Error, Sendable, Equatable {
     case macTooOld(String)
     case damagedDownload
     case noSpace
+    case nameTaken
     case couldNotInstall
     case couldNotOpen
 }
@@ -88,7 +89,10 @@ public enum InstallPlan: Sendable, Equatable {
             }
             return
         }
-        let free = folders.first { $0.found == .nothing && $0.canChange }
-        self = free.map { .put(in: $0.url) } ?? .stop(.couldNotInstall)
+        if let free = folders.first(where: { $0.found == .nothing && $0.canChange }) {
+            self = .put(in: free.url)
+        } else {
+            self = .stop(folders.allSatisfy { $0.found == .unrelated } ? .nameTaken : .couldNotInstall)
+        }
     }
 }

@@ -112,8 +112,8 @@ The installer asks nothing and makes no network requests:
 | No dataline | Copies dataline to `/Applications`, or to `~/Applications` if that can't be written |
 | An older download of dataline | Quits it, replaces it and opens the new one. Sharing, the token and open at login stay. This is how someone updates. |
 | The same or a newer version, one from TestFlight, or one it can't change | Leaves it and opens it |
-| A broken dataline | Replaces it |
-| Another app with the name `dataline.app` | Leaves it and uses the other folder |
+| A broken dataline that can still be identified by its bundle ID | Replaces it |
+| Anything else with the name `dataline.app` | Leaves it and uses the other folder, or says that both names are taken |
 | macOS older than 26, a damaged download, a full disk, or any other failure | Changes nothing and says in one window what to do |
 
 It copies dataline next to its final place, checks the copy's signature, and swaps the two in one step, so a failure leaves the old copy or the new one, complete. The copy has no quarantine flag, because the person has already approved the notarized installer. It then makes sure that `dataline://` links open that copy.
@@ -128,10 +128,10 @@ A push to `main` that changes the Mac app or the installer runs `.github/workflo
 scripts/mac-download version                           # the version the next release gets
 scripts/mac-download build --unsigned 0.0.1 out.zip    # what a pull request builds
 scripts/mac-download build 0.0.1 out.zip               # signed and notarized
-scripts/mac-download check 0.0.1 out.zip               # contents, versions, signatures, notarization, Gatekeeper
+scripts/mac-download check 0.0.1 out.zip               # contents, versions, no build paths, signatures, notarization, Gatekeeper
 ```
 
-The version is the next patch after the highest `v` tag, or `VERSION` when that is higher. A commit that lacks the newest release's commit can't be released.
+The version is the next patch after the highest `v` tag, or `VERSION` when that is higher. A commit that lacks the newest release's commit can't be released. If a workflow file changes on `main` while a release runs, GitHub refuses that release and nothing is published; start the workflow by hand on `main`.
 
 A signed build reads `devid.p12` and `devid.p12.password` from `DATALINE_SIGNING_DIR`, and `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`. In CI they come from the `download` environment, which only `main` can use: `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The Developer ID certificate expires on 20 December 2027. Apps signed before then keep working.
 
