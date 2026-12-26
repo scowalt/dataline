@@ -54,7 +54,7 @@ let private download (who: string) (canDownload: bool) =
             [ paragraph "It goes to your Downloads folder. If your browser asks, click Allow."
               el "a" [ cls "go first"; "href", downloadUrl ] [ text "Download" ]
               stuck
-                  [ [ text "Asked whether to keep the file? Click Keep." ]
+                  [ [ text "Warned about the file? It's just new. Click Keep or Download suspicious file." ]
                     [ text "Nothing seems to happen? Look in Downloads. It may already be there." ] ] ]
         else
             [ paragraph $"dataline isn't ready to install yet. Stop here and tell {who}." ]

@@ -7,7 +7,7 @@ const installer = "https://github.com/scowalt/dataline/releases/latest/download/
 let app: App;
 let released: App;
 beforeAll(async () => {
-  app = await startApp();
+  app = await startApp({ DOWNLOAD_URL: "" });
   released = await startApp({ DOWNLOAD_URL: installer });
 }, 300_000);
 afterAll(async () => {
