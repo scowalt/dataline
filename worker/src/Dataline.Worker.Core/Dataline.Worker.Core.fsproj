@@ -12,6 +12,7 @@
     <Compile Include="ReportPage.fs" />
     <Compile Include="OverviewPage.fs" />
     <Compile Include="LinkPages.fs" />
+    <Compile Include="InstallerIcon.fs" />
     <Compile Include="SetupPage.fs" />
     <Compile Include="Routing.fs" />
     <Compile Include="Access.fs" />

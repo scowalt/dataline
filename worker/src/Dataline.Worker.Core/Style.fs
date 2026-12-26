@@ -112,6 +112,7 @@ html:not(.phone) main{max-width:42rem}
 .setup .go.first{background:var(--go);color:#fff}
 .setup-steps .go{margin-top:.5rem}
 .setup .needs{font-size:.875rem}
+.setup .file{display:flex;align-items:center;gap:.5rem;margin-top:.5rem;font-size:.875rem}
 .setup .stuck{margin-top:.375rem;font-size:.875rem}
 .setup .stuck summary{font-size:.875rem;font-weight:400;color:var(--link)}
 .setup ul{margin:.25rem 0 0;padding-left:1.125rem}
@@ -123,7 +124,6 @@ html:not(.phone) main{max-width:42rem}
 .setup details h2{margin-top:.75rem}
 .setup details p{margin-top:.75rem}
 .setup a:focus-visible,.setup button:focus-visible,.setup summary:focus-visible{outline:3px solid var(--link);outline-offset:3px}
-.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .on-phone,.with-share,.js .unscripted,.phone .on-mac,.can-share .without-share{display:none}
 .phone .on-phone,.can-share .with-share{display:block}
 @media (max-width:20em){.setup-steps>li{grid-template-columns:minmax(0,1fr);gap:.25rem}}

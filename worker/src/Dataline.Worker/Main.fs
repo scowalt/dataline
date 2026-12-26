@@ -238,7 +238,7 @@ let private join (env: Env) (code: string) =
                 { SharingWith = who
                   Code = code
                   PageUrl = defaultArg env.publicOrigin "" + "/join/" + code
-                  TestFlight = env.testFlightUrl |> Option.bind SetupPage.TestFlightLink.parse }
+                  CanDownload = SetupPage.offersDownload env.downloadUrl }
 
             return scriptedPage 200 (fun nonce -> SetupPage.render nonce invitation)
         else
