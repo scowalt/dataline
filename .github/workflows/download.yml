@@ -1,0 +1,74 @@
+name: Download
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Core/Package.swift
+      - Core/Sources/**
+      - Installer/Package.swift
+      - Installer/Sources/**
+      - Installer/App/**
+      - Mac/**
+      - Package.swift
+      - Sources/DatalineKit/**
+      - Sources/DatalineUI/**
+      - Support/Assets.xcassets/**
+      - VERSION
+      - scripts/mac-download
+      - scripts/mac-signing.sh
+      - .github/workflows/download.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: download
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 75
+    environment: download
+    permissions:
+      contents: write
+    env:
+      DOWNLOAD: ${{ github.workspace }}/Install-dataline.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Choose the version
+        run: |
+          version=$(scripts/mac-download version)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Test the installer
+        run: swift test --package-path Installer
+      - name: Write the signing files
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          signing="$RUNNER_TEMP/signing"
+          mkdir -m 700 "$signing"
+          printf %s "$DEVELOPER_ID_P12" | base64 --decode > "$signing/devid.p12"
+          printf %s "$DEVELOPER_ID_P12_PASSWORD" > "$signing/devid.p12.password"
+          printf %s "$ASC_KEY_P8" > "$signing/AuthKey.p8"
+          echo "DATALINE_SIGNING_DIR=$signing" >> "$GITHUB_ENV"
+          echo "ASC_KEY_PATH=$signing/AuthKey.p8" >> "$GITHUB_ENV"
+      - name: Build, sign and notarize
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: scripts/mac-download build "$VERSION" "$DOWNLOAD"
+      - name: Check it the way Gatekeeper does
+        run: scripts/mac-download check "$VERSION" "$DOWNLOAD"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/mac-download publish "$VERSION" "$DOWNLOAD"

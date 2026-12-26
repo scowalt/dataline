@@ -76,6 +76,21 @@ jobs:
         run: brew install xcodegen
       - name: Build the Mac app
         run: scripts/mac build
+      - name: Test the installer
+        run: swift test --package-path Installer
+      - name: Build and check the installer without signing it
+        run: |
+          version=$(cat VERSION)
+          scripts/mac-download build --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
+          scripts/mac-download check --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
+      - name: Refuse a zip that holds a build path
+        run: |
+          cd "$RUNNER_TEMP"
+          ditto -x -k Install-dataline.zip planted
+          echo "$HOME/" > "planted/Install dataline.app/Contents/Resources/path"
+          ditto -c -k --keepParent "planted/Install dataline.app" planted.zip
+          output=$("$GITHUB_WORKSPACE/scripts/mac-download" check --unsigned "$(cat "$GITHUB_WORKSPACE/VERSION")" planted.zip 2>&1) && exit 1
+          grep -Fx "the zip holds a path of the Mac that built it" <<<"$output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

@@ -85,13 +85,15 @@ A debug build without `-server` uses `https://dataline.scowalt.com`. On a Mac th
 | `Sources/DatalineKit` | The probes, using Network, CoreWLAN and BSD sockets, plus Zoom call detection, the Keychain and open at login on Mac. |
 | `Sources/DatalineUI` | The shared SwiftUI screen, and the Mac's consent and call screens. |
 | `Sources/Dataline` | The iPhone app, built with xtool. |
-| `Mac/` | The Mac menu bar app: an XcodeGen project around `Mac/Sources`. |
+| `Mac/` | The XcodeGen project with the Mac menu bar app, around `Mac/Sources`, and the installer. |
+| `Installer/` | `Install dataline.app`, which other people download. `Sources` holds what it decides and how it copies, `App` the app around it. |
 | `docs/spec.md` | The product spec. |
 
 ## Build and test
 
 ```bash
 swift test --package-path Core
+swift test --package-path Installer   # on a Mac
 scripts/sim run              # iPhone simulator on minith
 scripts/sim run -demo signIn # a fixed sample: working, mobile, signIn, offline, providerDown, names, slow, vpn, vpnBypassed
 scripts/mac run              # Mac menu bar app on minith
@@ -99,9 +101,45 @@ scripts/mac run              # Mac menu bar app on minith
 
 `scripts/sim` and `scripts/mac` build over SSH on the Mac named in `DATALINE_SIM_HOST` and `DATALINE_MAC_HOST`, which default to `minith`. Set either to an empty string to build on this machine. Run `scripts/sim shutdown` when you finish with the simulator. Each booted simulator runs over 150 processes on the Mac, and a few left running use up the per-user process limit on minith, which then refuses every SSH command.
 
+## Direct download
+
+Other people get dataline from <https://github.com/scowalt/dataline/releases/latest/download/Install-dataline.zip>, without TestFlight or an Apple Account. The zip holds `Install dataline.app`. They open it once, macOS asks whether to open an app from the internet, and dataline opens.
+
+The installer asks nothing and makes no network requests:
+
+| It finds | It does |
+| --- | --- |
+| No dataline | Copies dataline to `/Applications`, or to `~/Applications` if that can't be written |
+| An older download of dataline | Quits it, replaces it and opens the new one. Sharing, the token and open at login stay. This is how someone updates. |
+| The same or a newer version, one from TestFlight, or one it can't change | Leaves it and opens it |
+| A broken dataline that can still be identified by its bundle ID | Replaces it |
+| Anything else with the name `dataline.app` | Leaves it and uses the other folder, or says that both names are taken |
+| macOS older than 26, a damaged download, a full disk, or any other failure | Changes nothing and says in one window what to do |
+
+It copies dataline next to its final place, checks the copy's signature, and swaps the two in one step, so a failure leaves the old copy or the new one, complete. The copy has no quarantine flag, because the person has already approved the notarized installer. It then makes sure that `dataline://` links open that copy.
+
+The installer carries dataline as `Contents/Helpers/dataline.payload`. With the name `dataline.app`, macOS finds it inside Downloads and sends `dataline://` links to it.
+
+### Release
+
+A push to `main` that changes the Mac app or the installer runs `.github/workflows/download.yml`. It builds both apps for Apple silicon and Intel, signs them with the Developer ID certificate, has Apple notarize them, staples the tickets, checks the finished zip and publishes it as a GitHub release. If a step fails, nothing is published.
+
+```bash
+scripts/mac-download version                           # the version the next release gets
+scripts/mac-download build --unsigned 0.0.1 out.zip    # what a pull request builds
+scripts/mac-download build 0.0.1 out.zip               # signed and notarized
+scripts/mac-download check 0.0.1 out.zip               # contents, versions, no build paths, signatures, notarization, Gatekeeper
+```
+
+The version is the next patch after the highest `v` tag, or `VERSION` when that is higher. A commit that lacks the newest release's commit can't be released. If a workflow file changes on `main` while a release runs, GitHub refuses that release and nothing is published; start the workflow by hand on `main`.
+
+A signed build reads `devid.p12` and `devid.p12.password` from `DATALINE_SIGNING_DIR`, and `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`. In CI they come from the `download` environment, which only `main` can use: `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The Developer ID certificate expires on 20 December 2027. Apps signed before then keep working.
+
+A debug build of the `InstallDataline` scheme takes `-show <problem>`, with a case of `Problem` such as `noSpace`, and `-applications <folder> <folder>` to use other folders than the two Applications folders.
+
 ## TestFlight
 
-Every push to `main`, and a scheduled run on the 1st and 15th of each month, builds both apps, signs them for the App Store and uploads them to TestFlight as App Store Connect app "dataline - Network Connectivity". The iPhone build and the Mac build share the bundle ID `com.scowalt.dataline`. `VERSION` holds the version number; the build number is the workflow run.
+Every push to `main` that changes an app, and a scheduled run on the 1st and 15th of each month, builds both apps, signs them for the App Store and uploads them to TestFlight as App Store Connect app "dataline - Network Connectivity". The iPhone build and the Mac build share the bundle ID `com.scowalt.dataline`. `VERSION` holds the version number; the build number is the workflow run.
 
 One-time setup, with an App Store Connect team API key (App Manager role) in `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`:
 
