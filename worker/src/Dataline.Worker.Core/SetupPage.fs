@@ -75,6 +75,8 @@ let private installer (who: string) =
               [ [ text "Only see Install-dataline.zip? Double-click that first." ]
                 [ text "Where is Downloads? In the Dock, near the Trash, or in the side list of any Finder window." ]
                 [ text $"Says this Mac needs macOS 26? Stop and tell {who}." ]
+                [ text
+                      "Mac won't open it? In the Apple menu, open System Settings, then Privacy & Security. Scroll down and click Open Anyway." ]
                 [ text $"Anything else? Tell {who} what you see." ] ] ]
 
 let private connect (invitation: Invitation) =
