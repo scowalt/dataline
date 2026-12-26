@@ -68,7 +68,9 @@ jobs:
         run: scripts/mac-download build "$VERSION" "$DOWNLOAD"
       - name: Check it the way Gatekeeper does
         run: scripts/mac-download check "$VERSION" "$DOWNLOAD"
+      - name: Pack the same signed app for background updates
+        run: scripts/mac-download archive "$DOWNLOAD" dataline.aar
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/mac-download publish "$VERSION" "$DOWNLOAD"
+        run: scripts/mac-download publish "$VERSION" "$DOWNLOAD" dataline.aar

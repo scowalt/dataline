@@ -70,6 +70,30 @@ targets:
         PRODUCT_NAME: dataline
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
+  DatalineUpdater:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: Updater
+      - path: Sources/UpdateProtocol.swift
+    dependencies:
+      - package: Installer
+        product: DatalineInstaller
+    info:
+      path: Support/DatalineUpdater-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        XPCService:
+          ServiceType: Application
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.scowalt.dataline.updater
+        PRODUCT_NAME: com.scowalt.dataline.updater
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) DIRECT_DOWNLOAD
+        ENABLE_HARDENED_RUNTIME: YES
   InstallDataline:
     type: application
     platform: macOS
@@ -79,6 +103,9 @@ targets:
     dependencies:
       - package: Installer
         product: DatalineInstaller
+      - target: DatalineUpdater
+        link: false
+        embed: false
       - target: DatalineMac
         link: false
         embed: true

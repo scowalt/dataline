@@ -30,6 +30,9 @@ final class CallWatcher {
     private var call: Call?
     private var listener = 0
     private var recording = 0
+    private var unfinished = 0
+
+    var isRecording: Bool { call != nil || unfinished > 0 }
 
     init(outbox: ReportOutbox, makeRecorder: @escaping MakeCallRecorder) {
         self.outbox = outbox
@@ -84,7 +87,9 @@ final class CallWatcher {
         let call = Call(app: app)
         let number = recording
         let outbox = outbox
+        unfinished += 1
         call.task = Task {
+            defer { unfinished -= 1 }
             let recorder = await makeRecorder(app)
             guard number == recording, let file = await outbox.begin() else { return }
             call.recorder = recorder

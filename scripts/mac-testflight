@@ -5,13 +5,21 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/mac-signing.sh"
 
 usage() {
-  echo "usage: scripts/mac-testflight build <build-number> <out.pkg> | validate <pkg> | upload <pkg>" >&2
+  echo "usage: scripts/mac-testflight check-app <app> | build <build-number> <out.pkg> | validate <pkg> | upload <pkg>" >&2
   exit 64
 }
 
 entitle() {
   /usr/libexec/PlistBuddy -c "Delete :$1" "$entitlements" >/dev/null 2>&1 || true
   /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$entitlements"
+}
+
+check_app() {
+  [[ $# -eq 1 && -x $1/Contents/MacOS/dataline ]] || usage
+  if [[ -e $1/Contents/XPCServices/com.scowalt.dataline.updater.xpc ]] || LC_ALL=C grep -aqF DATALINE_REPLACES "$1/Contents/MacOS/dataline"; then
+    echo 'The direct download updater must not ship in TestFlight' >&2
+    exit 1
+  fi
 }
 
 build() {
@@ -25,6 +33,7 @@ build() {
 
   build_release DatalineMac "$(cat "$root/VERSION")" "$number"
   app=$work/DerivedData/Build/Products/Release/dataline.app
+  check_app "$app"
 
   cp "$signing/DatalineMac.provisionprofile" "$app/Contents/embedded.provisionprofile"
   perl -0777 -ne 'print $1 if /(<\?xml.*?<\/plist>)/s' "$signing/DatalineMac.provisionprofile" > "$work/profile.plist"
@@ -51,6 +60,7 @@ submit() {
 }
 
 case ${1:-} in
+  check-app) shift; check_app "$@" ;;
   build) shift; build "$@" ;;
   validate) shift; submit --validate-app "$@" ;;
   upload) shift; submit --upload-app "$@" ;;

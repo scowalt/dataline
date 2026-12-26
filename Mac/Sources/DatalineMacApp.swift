@@ -15,17 +15,26 @@ struct DatalineMacApp: App {
             home.onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
         .windowResizability(.contentSize)
+        #if DIRECT_DOWNLOAD
+        .defaultLaunchBehavior(DownloadUpdates.previous == nil ? .presented : .suppressed)
+        #else
         .defaultLaunchBehavior(.presented)
+        #endif
         .restorationBehavior(.disabled)
 
-        MenuBarExtra {
-            home
-        } label: {
-            MenuBarLabel(symbol: symbol, calls: calls)
-                .task { await model.watchNetwork() }
-                .task { await refreshEveryMinute() }
-        }
-        .menuBarExtraStyle(.window)
+        #if DIRECT_DOWNLOAD
+        MenuBarExtra(isInserted: .constant(delegate.showsMenu)) { home } label: { menuLabel }
+            .menuBarExtraStyle(.window)
+        #else
+        MenuBarExtra { home } label: { menuLabel }
+            .menuBarExtraStyle(.window)
+        #endif
+    }
+
+    private var menuLabel: some View {
+        MenuBarLabel(symbol: symbol, calls: calls)
+            .task { await model.watchNetwork() }
+            .task { await refreshEveryMinute() }
     }
 
     var home: some View {

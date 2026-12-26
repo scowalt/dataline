@@ -8,6 +8,7 @@ team=RZRH5QZCC6
 repository=scowalt/dataline
 installer_name="Install dataline.app"
 carried_path=Contents/Helpers/dataline.payload
+service=com.scowalt.dataline.updater
 stable_url=https://github.com/$repository/releases/latest/download/Install-dataline.zip
 
 usage() {
@@ -15,7 +16,8 @@ usage() {
 usage: scripts/mac-download version
        scripts/mac-download build [--unsigned] <version> <out.zip>
        scripts/mac-download check [--unsigned] <version> <zip>
-       scripts/mac-download publish <version> <Install-dataline.zip>
+       scripts/mac-download archive <zip> <dataline.aar>
+       scripts/mac-download publish <version> <Install-dataline.zip> <dataline.aar>
 USAGE
   exit 64
 }
@@ -67,11 +69,15 @@ build() {
     identity=$(identity_named "Developer ID Application")
   fi
 
-  build_release InstallDataline "$version" "$version"
-  installer=$work/DerivedData/Build/Products/Release/$installer_name
+  build_release InstallDataline "$version" "$version" "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) DIRECT_DOWNLOAD"
+  local products=$work/DerivedData/Build/Products/Release
+  installer=$products/$installer_name
   carried=$installer/$carried_path
   mv "$installer/Contents/Helpers/dataline.app" "$carried"
-  strip -S "$carried/Contents/MacOS/dataline" "$installer/Contents/MacOS/Install dataline"
+  mkdir -p "$carried/Contents/XPCServices"
+  local helper=$carried/Contents/XPCServices/$service.xpc
+  mv "$products/$service.xpc" "$helper"
+  strip -S "$carried/Contents/MacOS/dataline" "$installer/Contents/MacOS/Install dataline" "$helper/Contents/MacOS/$service"
 
   if [[ $signed == yes ]]; then
     sign_app "$carried" "$identity" --timestamp --entitlements "$root/Mac/Support/DatalineMac.entitlements"
@@ -83,6 +89,7 @@ build() {
     mv "$work/dataline.app" "$carried"
     xcrun stapler staple "$installer"
   else
+    codesign --force --sign - --options runtime "$helper"
     codesign --force --sign - --options runtime --entitlements "$root/Mac/Support/DatalineMac.entitlements" "$carried"
     codesign --force --sign - --options runtime "$installer"
   fi
@@ -144,22 +151,38 @@ check() {
   mkdir "$work/installed"
   ditto "$installer/$carried_path" "$carried"
   sandbox='{"com.apple.security.app-sandbox":true,"com.apple.security.network.client":true,"com.apple.security.network.server":true,"com.apple.security.personal-information.location":true}'
+  local helper=$carried/Contents/XPCServices/$service.xpc
+  check_app "$helper" "$service" "$version" 26.0 ""
   check_app "$carried" com.scowalt.dataline "$version" 26.0 "$sandbox"
+  LC_ALL=C grep -aqF DATALINE_REPLACES "$carried/Contents/MacOS/dataline" || fail "the download lacks its updater"
   check_app "$installer" com.scowalt.dataline.installer "$version" 12.0 ""
   if [[ $signed == yes ]]; then
+    codesign --verify --strict --check-notarization \
+      -R="identifier \"$service\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and notarized" "$helper"
     check_trust "$carried" com.scowalt.dataline
     check_trust "$installer" com.scowalt.dataline.installer
   fi
 }
 
+archive() {
+  [[ $# -eq 2 ]] || usage
+  make_work_folder
+  ditto -x -k "$1" "$work/zip"
+  local payload=$work/zip/$installer_name/$carried_path
+  aa archive -t 2 -a raw -exclude-field all -include-field typ,pat,mod,dat -d "$payload" -o "$2"
+  [[ $(stat -f %z "$2") -le 33554432 ]] || fail "update exceeds 32 MiB"
+  aa extract -t 2 -i "$2" -d "$work/recovered"
+  diff -r "$payload" "$work/recovered"
+}
+
 publish() {
   local version zip
-  [[ $# -eq 2 ]] || usage
+  [[ $# -eq 3 && $(basename "$3") == dataline.aar ]] || usage
   version=$1
   zip=$2
   [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "releases are published only from main"
   [[ $(basename "$zip") == "$(basename "$stable_url")" ]] || usage
-  gh release create "v$version" "$zip" --repo "$repository" --target "$GITHUB_SHA" --latest \
+  gh release create "v$version" "$zip" "$3" --repo "$repository" --target "$GITHUB_SHA" --latest \
     --title "dataline $version" --notes "Download Install-dataline.zip and open Install dataline. It needs macOS 26 or later."
   make_work_folder
   for _ in {1..10}; do
@@ -176,6 +199,7 @@ case ${1:-} in
   version) shift; version "$@" ;;
   build) shift; build "$@" ;;
   check) shift; check "$@" ;;
+  archive) shift; archive "$@" ;;
   publish) shift; publish "$@" ;;
   *) usage ;;
 esac

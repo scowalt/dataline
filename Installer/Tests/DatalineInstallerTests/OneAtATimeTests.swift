@@ -36,6 +36,12 @@ struct OneAtATimeTests {
         #expect((0.5..<5).contains(Date().timeIntervalSince(start)))
     }
 
+    @Test func anUnavailableLockDoesNotAllowAnUnlockedInstall() async {
+        await #expect(throws: Problem.couldNotInstall) {
+            try await OneAtATime(lock: lock.appendingPathComponent("missing")).run { Issue.record("installed") }
+        }
+    }
+
     @Test func aFailedInstallerLetsTheNextOneStart() async throws {
         await #expect(throws: Failed.self) {
             try await OneAtATime(lock: lock).run { throw Failed() }

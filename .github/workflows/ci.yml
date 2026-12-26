@@ -74,8 +74,10 @@ jobs:
         run: scripts/sim screenshot "$RUNNER_TEMP/dataline-signin.png" || true
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Build the Mac app
-        run: scripts/mac build
+      - name: Build the Mac app without the download updater
+        run: |
+          scripts/mac build
+          scripts/mac-testflight check-app "$HOME/dataline-mac/dataline.app"
       - name: Test the installer
         run: swift test --package-path Installer
       - name: Build and check the installer without signing it
@@ -83,6 +85,7 @@ jobs:
           version=$(cat VERSION)
           scripts/mac-download build --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
           scripts/mac-download check --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
+          scripts/mac-download archive "$RUNNER_TEMP/Install-dataline.zip" "$RUNNER_TEMP/dataline.aar"
       - name: Refuse a zip that holds a build path
         run: |
           cd "$RUNNER_TEMP"
