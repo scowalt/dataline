@@ -35,7 +35,7 @@ private final class Check: NSObject, UpdateService, Sendable {
             defer { finished.leave() }
             do {
                 try await run(client)
-                reply(.current)
+                reply(.completed)
             } catch is CancellationError {
                 reply(.deferred)
             } catch {
@@ -112,11 +112,17 @@ private final class Check: NSObject, UpdateService, Sendable {
         let next = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
         let pid = next.processIdentifier
         guard next.bundleURL?.path == app.path, pid != client.processIdentifier else { throw Problem.couldNotOpen }
-        return await withCheckedContinuation { result in
+        let handover: UpdateResult = await withCheckedContinuation { result in
             let gate = client.remoteObjectProxyWithErrorHandler { _ in
-                result.resume(returning: getpgid(client.processIdentifier) == -1 && errno == ESRCH)
+                let exited = getpgid(client.processIdentifier) == -1 && errno == ESRCH
+                result.resume(returning: exited ? .completed : .failed)
             } as! UpdateGate
             gate.handOver(to: pid) { result.resume(returning: $0) }
+        }
+        switch handover {
+        case .completed: return true
+        case .deferred: return false
+        case .failed: throw Problem.couldNotOpen
         }
     }
 }

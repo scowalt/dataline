@@ -130,7 +130,7 @@ When quiet, dataline checks [the latest public release](https://api.github.com/r
 
 Only the direct download contains the update helper. The sandboxed app asks this signed helper to update its own copy in `/Applications` or `~/Applications`. It can't supply a path or a download address. The helper checks GitHub's SHA-256 digest before it reads the archive. It requires a newer version, both Mac architectures, a compatible macOS version, and notarized Developer ID signatures from the same team. It shares a lock with the manual installer.
 
-The app checks again before the helper downloads the update, before it swaps the two copies, and before the old app quits. The new copy opens without taking focus and waits for the old one to finish. If it can't launch or a call starts in the meantime, the helper swaps the old copy back. A failed check retries after 15 minutes and another quiet period. If the app can't write to its folder, move it to a writable Applications folder or run the installer again between calls. No password prompt comes from the updater.
+The app checks again before the helper downloads the update, before it swaps the two copies, and before the old app quits. The new copy opens without taking focus and waits for the old one to finish. If it can't launch or a call starts in the meantime, the helper swaps the old copy back. A call starting mid-update only delays the next attempt until another quiet period. A failed check or launch waits 15 minutes and then requires another quiet period. If the app can't write to its folder, move it to a writable Applications folder or run the installer again between calls. No password prompt comes from the updater.
 
 ### Release
 
@@ -145,6 +145,8 @@ scripts/mac-download archive out.zip dataline.aar      # same stapled app as in 
 ```
 
 The release includes both `Install-dataline.zip` for people and `dataline.aar` for the helper. The latter is a raw Apple Archive of the same signed app, without ownership or extended attributes. The release check compares its extracted files with the installer payload. Only `scripts/mac-download` builds the host with `DIRECT_DOWNLOAD` and embeds the helper.
+
+Run `Mac/Tests/window-lifecycle` from a Mac desktop session to test a normal launch, a simulated login and a silent restart. It builds a separate test app, closes and reopens its window twice, and checks that an unavailable replacement gets a 15-minute delay. It doesn’t register a login item.
 
 To test a published update, use a separate Mac account without a link or another copy of dataline. Build and check a signed download from the same source with a lower version. Open that installer, close the dataline window, and keep another app in front. While in a native Zoom meeting, check that the version in Finder and the process in Activity Monitor stay the same. Leave the meeting. After the quiet period, check that the version matches the release, only one dataline remains, and no window appeared. The Core tests cover muted audio, lost observations, and the last report save. The Installer tests cover rejected releases, bad archives, and a failed relaunch.
 

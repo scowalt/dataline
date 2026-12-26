@@ -31,11 +31,7 @@ final class DownloadUpdates: NSObject, UpdateGate {
             while !sample() { try? await Task.sleep(for: .seconds(2)) }
             let result = await check()
             reset()
-            switch result {
-            case .current: try? await Task.sleep(for: .seconds(6 * 3600))
-            case .failed: try? await Task.sleep(for: .seconds(900))
-            case .deferred: continue
-            }
+            try? await Task.sleep(for: result.retryDelay)
         }
     }
 
@@ -75,17 +71,18 @@ final class DownloadUpdates: NSObject, UpdateGate {
         Task { @MainActor in reply(sample()) }
     }
 
-    nonisolated func handOver(to pid: Int32, reply: @escaping @Sendable (Bool) -> Void) {
+    nonisolated func handOver(to pid: Int32, reply: @escaping @Sendable (UpdateResult) -> Void) {
         Task { @MainActor in
             guard let next = NSRunningApplication(processIdentifier: pid), next.bundleIdentifier == Download.app,
-                  next.bundleURL?.path == Bundle.main.bundleURL.path else { return reply(false) }
+                  next.bundleURL?.path == Bundle.main.bundleURL.path else { return reply(.failed) }
             let deadline = ContinuousClock.now + .seconds(10)
             while !next.isFinishedLaunching {
-                guard !next.isTerminated, ContinuousClock.now < deadline else { return reply(false) }
+                guard !next.isTerminated, ContinuousClock.now < deadline else { return reply(.failed) }
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            guard !next.isTerminated, sample() else { return reply(false) }
-            reply(true)
+            guard !next.isTerminated else { return reply(.failed) }
+            guard sample() else { return reply(.deferred) }
+            reply(.completed)
             NSApp.terminate(nil)
         }
     }

@@ -16,19 +16,22 @@ struct DatalineMacApp: App {
         }
         .windowResizability(.contentSize)
         #if DIRECT_DOWNLOAD
-        .defaultLaunchBehavior(DownloadUpdates.previous == nil ? .presented : .suppressed)
+        .defaultLaunchBehavior(delegate.showsMenu ? .presented : .suppressed)
         #else
         .defaultLaunchBehavior(.presented)
         #endif
         .restorationBehavior(.disabled)
 
+        menu.menuBarExtraStyle(.window)
+    }
+
+    private var menu: some Scene {
         #if DIRECT_DOWNLOAD
-        MenuBarExtra(isInserted: .constant(delegate.showsMenu)) { home } label: { menuLabel }
-            .menuBarExtraStyle(.window)
-        #else
-        MenuBarExtra { home } label: { menuLabel }
-            .menuBarExtraStyle(.window)
+        if !delegate.showsMenu {
+            return MenuBarExtra(isInserted: .constant(false)) { home } label: { menuLabel }
+        }
         #endif
+        return MenuBarExtra { home } label: { menuLabel }
     }
 
     private var menuLabel: some View {

@@ -16,7 +16,15 @@ nonisolated enum Download {
 }
 
 @objc nonisolated enum UpdateResult: Int, Sendable {
-    case current, deferred, failed
+    case completed, deferred, failed
+
+    var retryDelay: Duration {
+        switch self {
+        case .completed: .seconds(6 * 3600)
+        case .deferred: .zero
+        case .failed: .seconds(15 * 60)
+        }
+    }
 }
 
 @objc nonisolated protocol UpdateService {
@@ -25,6 +33,6 @@ nonisolated enum Download {
 
 @objc nonisolated protocol UpdateGate {
     func isQuiet(reply: @escaping @Sendable (Bool) -> Void)
-    func handOver(to pid: Int32, reply: @escaping @Sendable (Bool) -> Void)
+    func handOver(to pid: Int32, reply: @escaping @Sendable (UpdateResult) -> Void)
 }
 #endif
