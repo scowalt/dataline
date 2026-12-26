@@ -90,6 +90,18 @@ let ``step 2 pictures the file to open, with an icon that needs no request`` () 
     Assert.InRange(icon.Length, 1, 8192)
 
 [<Fact>]
+let ``step 3's help starts with clicking Connect again, before reinstalling`` () =
+    let html = page installer
+    let help = html.Substring(html.IndexOf "<h2>Connect it to Sam</h2>")
+    let bullets = [ for found in Regex.Matches(help, "<li>([^<]*)") -> found.Groups.[1].Value ]
+
+    Assert.Equal<string list>(
+        [ "Nothing happens? Click Connect again."
+          "“The address is invalid”? Do step 2 again, then click Connect." ],
+        List.truncate 2 bullets
+    )
+
+[<Fact>]
 let ``nothing sends anyone to TestFlight or the App Store`` () =
     for html in [ page installer; page ""; SetupPage.closed "n" "Sam"; SetupPage.unavailable "n" "Sam" ] do
         let besidesTheWarning = html.Replace("Says it isn't from the App Store?", "")

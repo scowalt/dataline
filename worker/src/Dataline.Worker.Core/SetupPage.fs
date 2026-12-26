@@ -65,18 +65,17 @@ let private installer (who: string) =
     step
         2
         "Open Install dataline"
-        [ paragraph "In Downloads, double-click Install dataline. Click Open if your Mac asks. When dataline opens, come back here."
+        [ paragraph "In Downloads, double-click the zip if you see one, then Install dataline. Click Open. When dataline opens, come back here."
           el
               "p"
               [ cls "file" ]
               [ el "img" [ "src", InstallerIcon.dataUrl; "alt", ""; "width", "32"; "height", "32" ] []
                 text "Install dataline" ]
           stuck
-              [ [ text "Only see Install-dataline.zip? Double-click that first." ]
-                [ text "Where is Downloads? In the Dock, near the Trash, or in the side list of any Finder window." ]
+              [ [ text "Where is Downloads? In the Dock, near the Trash, or in the side list of any Finder window." ]
                 [ text $"Says this Mac needs macOS 26? Stop and tell {who}." ]
                 [ text
-                      "Says it isn't from the App Store? In the Apple menu, open System Settings, then Privacy & Security. Scroll down and click Open Anyway." ]
+                      "Says it isn't from the App Store? In the Apple menu, open System Settings, then Privacy & Security. Scroll down and click Open Anyway, then Open." ]
                 [ text $"Anything else? Tell {who} what you see." ] ] ]
 
 let private connect (invitation: Invitation) =
@@ -85,12 +84,12 @@ let private connect (invitation: Invitation) =
     step
         3
         $"Connect it to {who}"
-        [ paragraph $"Click Connect, then Share. You're done when “Share call reports with {who}” is on."
+        [ paragraph
+              $"Click Connect until your browser asks. Click Allow or Open dataline, then Share. You're done when “Share call reports with {who}” is on."
           el "a" [ cls "go"; "href", $"dataline://link?code={invitation.Code}" ] [ text "Connect" ]
           stuck
-              [ [ text "Browser asks to open dataline? Say yes." ]
-                [ text
-                      "“The address is invalid”, or nothing happens? Do step 2 again, then click Connect." ]
+              [ [ text "Nothing happens? Click Connect again." ]
+                [ text "“The address is invalid”? Do step 2 again, then click Connect." ]
                 [ text
                       "Still nothing? Open this page in Safari. Some apps' own browsers block the button. To copy the link, click it, then press Command and C."
                   pageLink invitation.PageUrl ]
