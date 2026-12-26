@@ -69,43 +69,37 @@ struct DropView: View {
     }
 
     private func content(_ drop: Drop, at now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("During your Zoom call")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(drop.headline(at: now))
+        let recovery = drop.recovery
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(recovery.title)
                     .font(.title.bold())
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-            }
-
-            ChainView(links: drop.chain, brokenColor: drop.kind == .outage ? .red : .orange)
-                .frame(maxWidth: .infinity)
-
-            Text(drop.explanation)
-                .contentTransition(.opacity)
-                .fixedSize(horizontal: false, vertical: true)
-                .card()
-
-            if let step = drop.firstStep {
-                Text(step)
-                    .font(.headline)
+                Text(recovery.detail)
                     .fixedSize(horizontal: false, vertical: true)
-                    .card()
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
                 Button { perform(.openWiFiSettings) } label: {
                     Text("Open Wi‑Fi settings").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                Text(drop.hotspotStep)
+                Text("If Zoom doesn't reconnect, rejoin the call.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            ChainView(links: drop.chain, brokenColor: drop.kind == .outage ? .red : .orange)
+                .frame(maxWidth: .infinity)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(drop.headline(at: now))
+                    .font(.subheadline.weight(.semibold))
+                Text(drop.explanation)
+                    .contentTransition(.opacity)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .card()
         }
     }
 }
