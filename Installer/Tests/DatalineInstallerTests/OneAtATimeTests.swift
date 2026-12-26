@@ -23,6 +23,19 @@ struct OneAtATimeTests {
         #expect(events == ["first starts", "first ends", "second starts"])
     }
 
+    @Test func aFrozenInstallerEndsTheWaitWithAMessage() async throws {
+        let held = open(lock.path, O_CREAT | O_RDWR, 0o600)
+        defer { close(held) }
+        #expect(flock(held, LOCK_EX) == 0)
+        let start = Date()
+
+        await #expect(throws: Problem.couldNotInstall) {
+            try await OneAtATime(lock: lock, longestWait: 0.5).run { Issue.record("installed") }
+        }
+
+        #expect((0.5..<5).contains(Date().timeIntervalSince(start)))
+    }
+
     @Test func aFailedInstallerLetsTheNextOneStart() async throws {
         await #expect(throws: Failed.self) {
             try await OneAtATime(lock: lock).run { throw Failed() }
