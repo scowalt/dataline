@@ -2,32 +2,11 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-signing=${DATALINE_SIGNING_DIR:-$HOME/.config/dataline/signing}
+. "$root/scripts/mac-signing.sh"
 
 usage() {
   echo "usage: scripts/mac-testflight build <build-number> <out.pkg> | validate <pkg> | upload <pkg>" >&2
   exit 64
-}
-
-work=
-keychain=
-user_keychains=()
-
-cleanup() {
-  if [[ -n $keychain ]]; then
-    security list-keychains -d user -s "${user_keychains[@]}"
-    security delete-keychain "$keychain" 2>/dev/null || true
-  fi
-  [[ -z $work ]] || rm -rf "$work"
-}
-
-import_identity() {
-  security import "$signing/$1.p12" -k "$keychain" -P "$(cat "$signing/$1.p12.password")" \
-    -T /usr/bin/codesign -T /usr/bin/productbuild >/dev/null
-}
-
-identity_named() {
-  security find-identity "$keychain" | awk -v name="$1" 'index($0, name) { print $2; exit }'
 }
 
 entitle() {
@@ -37,35 +16,15 @@ entitle() {
 
 build() {
   [[ $# -eq 2 ]] || usage
-  local number=$1 output password app plist entitlements team app_identity installer_identity line
+  local number=$1 output app entitlements team app_identity installer_identity
   output=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
-  work=$(mktemp -d)
-  trap cleanup EXIT
-
-  while IFS= read -r line; do
-    user_keychains+=("$(sed -E 's/^[[:space:]]*"(.*)"$/\1/' <<<"$line")")
-  done < <(security list-keychains -d user)
-  password=$(uuidgen)
-  keychain="$work/signing.keychain-db"
-  security create-keychain -p "$password" "$keychain"
-  security set-keychain-settings -lut 3600 "$keychain"
-  security unlock-keychain -p "$password" "$keychain"
-  import_identity distribution
-  import_identity installer
-  security set-key-partition-list -S apple-tool:,apple:,codesign:,productbuild: -s -k "$password" "$keychain" >/dev/null
-  security list-keychains -d user -s "$keychain" "${user_keychains[@]}"
+  make_work_folder
+  import_identities distribution installer
   app_identity=$(identity_named "Apple Distribution")
   installer_identity=$(identity_named "Installer")
-  [[ -n $app_identity ]] || { echo "no Apple Distribution identity in $signing/distribution.p12" >&2; exit 1; }
-  [[ -n $installer_identity ]] || { echo "no Mac Installer identity in $signing/installer.p12" >&2; exit 1; }
 
-  (cd "$root/Mac" && xcodegen generate --quiet)
-  xcodebuild -project "$root/Mac/DatalineMac.xcodeproj" -scheme DatalineMac -configuration Release \
-    -destination generic/platform=macOS -derivedDataPath "$work/DerivedData" -quiet CODE_SIGN_IDENTITY=- build
+  build_release DatalineMac "$(cat "$root/VERSION")" "$number"
   app=$work/DerivedData/Build/Products/Release/dataline.app
-  plist=$app/Contents/Info.plist
-  plutil -replace CFBundleVersion -string "$number" "$plist"
-  plutil -replace CFBundleShortVersionString -string "$(cat "$root/VERSION")" "$plist"
 
   cp "$signing/DatalineMac.provisionprofile" "$app/Contents/embedded.provisionprofile"
   perl -0777 -ne 'print $1 if /(<\?xml.*?<\/plist>)/s' "$signing/DatalineMac.provisionprofile" > "$work/profile.plist"
@@ -75,12 +34,7 @@ build() {
   entitle com.apple.application-identifier "$team.com.scowalt.dataline"
   entitle com.apple.developer.team-identifier "$team"
 
-  find "$app/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.xpc' \) -print0 |
-    while IFS= read -r -d '' nested; do
-      codesign --force --sign "$app_identity" --keychain "$keychain" --options runtime "$nested"
-    done
-  codesign --force --sign "$app_identity" --keychain "$keychain" --options runtime \
-    --entitlements "$entitlements" --generate-entitlement-der "$app"
+  sign_app "$app" "$app_identity" --entitlements "$entitlements" --generate-entitlement-der
   codesign --verify --deep --strict "$app"
 
   rm -f "$output"

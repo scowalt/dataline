@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/scripts/mac-signing.sh"
+
+team=RZRH5QZCC6
+repository=scowalt/dataline
+installer_name="Install dataline.app"
+carried_path=Contents/Helpers/dataline.payload
+stable_url=https://github.com/$repository/releases/latest/download/Install-dataline.zip
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: scripts/mac-download version
+       scripts/mac-download build [--unsigned] <version> <out.zip>
+       scripts/mac-download check [--unsigned] <version> <zip>
+       scripts/mac-download publish <version> <Install-dataline.zip>
+USAGE
+  exit 64
+}
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+version() {
+  local floor highest next
+  floor=$(cat "$root/VERSION")
+  highest=$(git -C "$root" tag --list 'v*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found = 1 }')
+  if [[ -z $highest ]]; then
+    echo "$floor"
+    return
+  fi
+  git -C "$root" merge-base --is-ancestor "$highest" HEAD ||
+    fail "$highest is already published and holds commits that this checkout lacks"
+  next=$(awk -F. '{ print $1 "." $2 "." $3 + 1 }' <<<"${highest#v}")
+  printf '%s\n%s\n' "$floor" "$next" | sort -V | tail -1
+}
+
+notarize() {
+  local zip=$1 result id
+  result=$(xcrun notarytool submit "$zip" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
+    --wait --timeout 40m --output-format json)
+  echo "$result"
+  [[ $(plutil -extract status raw - <<<"$result") != Accepted ]] || return 0
+  id=$(plutil -extract id raw - <<<"$result")
+  xcrun notarytool log "$id" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" >&2
+  fail "Apple didn't notarize $zip"
+}
+
+zip_app() {
+  rm -f "$2"
+  ditto -c -k --norsrc --noextattr --noacl --keepParent "$1" "$2"
+}
+
+build() {
+  local signed=yes version output installer carried identity
+  [[ ${1:-} != --unsigned ]] || { signed=no; shift; }
+  [[ $# -eq 2 ]] || usage
+  version=$1
+  output=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+  make_work_folder
+  if [[ $signed == yes ]]; then
+    import_identities devid
+    identity=$(identity_named "Developer ID Application")
+  fi
+
+  build_release InstallDataline "$version" "$version"
+  installer=$work/DerivedData/Build/Products/Release/$installer_name
+  carried=$installer/$carried_path
+  mv "$installer/Contents/Helpers/dataline.app" "$carried"
+
+  if [[ $signed == yes ]]; then
+    sign_app "$carried" "$identity" --timestamp --entitlements "$root/Mac/Support/DatalineMac.entitlements"
+    sign_app "$installer" "$identity" --timestamp
+    zip_app "$installer" "$work/notarize.zip"
+    notarize "$work/notarize.zip"
+    mv "$carried" "$work/dataline.app"
+    xcrun stapler staple "$work/dataline.app"
+    mv "$work/dataline.app" "$carried"
+    xcrun stapler staple "$installer"
+  else
+    codesign --force --sign - --options runtime --entitlements "$root/Mac/Support/DatalineMac.entitlements" "$carried"
+    codesign --force --sign - --options runtime "$installer"
+  fi
+  zip_app "$installer" "$output"
+  echo "built $output"
+}
+
+expect() {
+  [[ $2 == "$3" ]] || fail "$1 is '$2' instead of '$3'"
+  echo "ok: $1 is '$3'"
+}
+
+check_app() {
+  local app=$1 id=$2 version=$3 oldest=$4 entitlements=$5 name plist
+  name=$(basename "$app")
+  plist=$app/Contents/Info.plist
+  expect "$name bundle ID" "$(plutil -extract CFBundleIdentifier raw "$plist")" "$id"
+  expect "$name version" "$(plutil -extract CFBundleShortVersionString raw "$plist")" "$version"
+  expect "$name build" "$(plutil -extract CFBundleVersion raw "$plist")" "$version"
+  expect "$name oldest macOS" "$(plutil -extract LSMinimumSystemVersion raw "$plist")" "$oldest"
+  expect "$name architectures" \
+    "$(lipo -archs "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")" | xargs -n1 | sort | xargs)" "arm64 x86_64"
+  codesign --verify --deep --strict --all-architectures "$app" || fail "$name isn't intact"
+  echo "ok: $name is intact"
+  expect "$name entitlements" \
+    "$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert json -o - - 2>/dev/null | jq -cS .)" "$entitlements"
+  expect "$name hardened runtime" "$(codesign -dv "$app" 2>&1 | grep -c 'flags=.*runtime')" 1
+  [[ ! -e $app/Contents/embedded.provisionprofile ]] || fail "$name carries a provisioning profile"
+}
+
+check_trust() {
+  local app=$1 id=$2 name verdict
+  name=$(basename "$app")
+  codesign --verify --strict --check-notarization \
+    -R="identifier \"$id\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and notarized" "$app" ||
+    fail "$name isn't notarized or isn't signed by team $team"
+  echo "ok: $name is signed by team $team and notarized"
+  xcrun stapler validate "$app" >/dev/null || fail "$name has no notarization ticket stapled to it"
+  echo "ok: $name has its ticket"
+  verdict=$(spctl --assess --type execute --verbose=2 "$app" 2>&1) || fail "Gatekeeper refuses $name: $verdict"
+  expect "$name Gatekeeper source" "$(sed -n 's/^source=//p' <<<"$verdict")" "Notarized Developer ID"
+}
+
+check() {
+  local signed=yes version zip installer carried sandbox
+  [[ ${1:-} != --unsigned ]] || { signed=no; shift; }
+  [[ $# -eq 2 ]] || usage
+  version=$1
+  zip=$2
+  make_work_folder
+  ditto -x -k "$zip" "$work/zip"
+  expect "the zip's contents" "$(ls -A "$work/zip")" "$installer_name"
+  installer=$work/zip/$installer_name
+  carried=$work/installed/dataline.app
+  mkdir "$work/installed"
+  ditto "$installer/$carried_path" "$carried"
+  sandbox='{"com.apple.security.app-sandbox":true,"com.apple.security.network.client":true,"com.apple.security.network.server":true,"com.apple.security.personal-information.location":true}'
+  check_app "$carried" com.scowalt.dataline "$version" 26.0 "$sandbox"
+  check_app "$installer" com.scowalt.dataline.installer "$version" 12.0 ""
+  if [[ $signed == yes ]]; then
+    check_trust "$carried" com.scowalt.dataline
+    check_trust "$installer" com.scowalt.dataline.installer
+  fi
+}
+
+publish() {
+  local version zip
+  [[ $# -eq 2 ]] || usage
+  version=$1
+  zip=$2
+  [[ ${GITHUB_REF:-} == refs/heads/main ]] || fail "releases are published only from main"
+  [[ $(basename "$zip") == "$(basename "$stable_url")" ]] || usage
+  gh release create "v$version" "$zip" --repo "$repository" --target "$GITHUB_SHA" --latest \
+    --title "dataline $version" --notes "Download Install-dataline.zip and open Install dataline. It needs macOS 26 or later."
+  make_work_folder
+  for _ in {1..10}; do
+    if curl -fsSL -o "$work/published.zip" "$stable_url" && cmp -s "$zip" "$work/published.zip"; then
+      echo "published $stable_url"
+      return
+    fi
+    sleep 10
+  done
+  fail "$stable_url doesn't serve this build"
+}
+
+case ${1:-} in
+  version) shift; version "$@" ;;
+  build) shift; build "$@" ;;
+  check) shift; check "$@" ;;
+  publish) shift; publish "$@" ;;
+  *) usage ;;
+esac

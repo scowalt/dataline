@@ -76,6 +76,13 @@ jobs:
         run: brew install xcodegen
       - name: Build the Mac app
         run: scripts/mac build
+      - name: Test the installer
+        run: swift test --package-path Installer
+      - name: Build and check the installer without signing it
+        run: |
+          version=$(cat VERSION)
+          scripts/mac-download build --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
+          scripts/mac-download check --unsigned "$version" "$RUNNER_TEMP/Install-dataline.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

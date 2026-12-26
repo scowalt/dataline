@@ -8,6 +8,8 @@ packages:
     path: ..
   DatalineCore:
     path: ../Core
+  Installer:
+    path: ../Installer
 settings:
   base:
     SWIFT_VERSION: "6.2"
@@ -66,5 +68,36 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.scowalt.dataline
         PRODUCT_NAME: dataline
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+  InstallDataline:
+    type: application
+    platform: macOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: ../Installer/App
+    dependencies:
+      - package: Installer
+        product: DatalineInstaller
+      - target: DatalineMac
+        link: false
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+    info:
+      path: Support/InstallDataline-Info.plist
+      properties:
+        CFBundleDisplayName: Install dataline
+        CFBundleName: Install dataline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.scowalt.dataline.installer
+        PRODUCT_NAME: Install dataline
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
