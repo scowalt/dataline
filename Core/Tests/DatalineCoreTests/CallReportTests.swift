@@ -276,8 +276,8 @@ private func shape(_ value: Any) -> String {
         open.end = nil
         guard case .during(let drop) = CallScreen(call: open, report: .waiting) else { Issue.record("expected a drop"); return }
         #expect(drop.explanation == "Your Mac lost its wired connection.")
-        #expect(drop.firstStep == "Check the network cable first: unplug it, plug it back in, and see that your router has power.")
-        #expect(drop.hotspotStep.hasPrefix("Still stuck? "))
+        #expect(drop.recovery.title == "Reconnect your network cable")
+        #expect(drop.recovery.detail.contains("Still stuck? Turn on Personal Hotspot"))
         var closed = record
         closed.closeAtLastBeat()
         guard case .after(let summary, _) = CallScreen(call: closed, report: .sent) else { Issue.record("expected a summary"); return }
@@ -290,7 +290,7 @@ private func shape(_ value: Any) -> String {
         open.end = nil
         guard case .during(let drop) = CallScreen(call: open, report: .waiting) else { Issue.record("expected a drop"); return }
         #expect(drop.explanation == "Your router stopped answering.")
-        #expect(drop.firstStep == nil)
+        #expect(drop.recovery.title == "Try your phone's hotspot")
     }
 }
 

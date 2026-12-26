@@ -88,19 +88,26 @@ public struct Drop: Sendable, Equatable {
         if movedToHotspot {
             return slow ? "Your home internet was too slow. You're on your phone's hotspot now." : "Your home internet dropped. You're on your phone's hotspot now."
         }
-        if lostCable { return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection." }
+        if lostCable {
+            if linkLost == nil { return "The trouble may be with your network cable or router." }
+            return slow ? "Your Mac keeps losing its wired connection." : "Your Mac lost its wired connection."
+        }
         if routerRestarted { return "Your router seems to have restarted or lost power." }
         return switch culprit {
         case .wifi where signalWasWeak == true:
             slow ? "Your Wi‑Fi signal is too weak for video here." : "Your Wi‑Fi signal got too weak."
         case .wifi:
-            slow ? "Your Wi‑Fi has interference, and video is struggling." : "Your Wi‑Fi had interference, so nothing is getting through."
+            slow ? "Interference may be slowing down your Wi‑Fi." : "Interference may have interrupted your Wi‑Fi."
+        case .wifiOrRouter where linkLost == nil || link == nil:
+            "dataline can't tell whether the trouble is with your Wi‑Fi or your router."
         case .wifiOrRouter where linkLost == false:
             slow
                 ? "Your Mac was on Wi‑Fi, but getting through your router was unreliable. It may be the router or the Wi‑Fi."
                 : "Your Mac was still on Wi‑Fi when nothing got through your router. It may be the router or the Wi‑Fi."
         case .wifiOrRouter where signalWasWeak == true:
             "Your Mac lost its Wi‑Fi where the signal is weak. It may be your router, or the weak signal."
+        case .wifiOrRouter where signalWasWeak == nil:
+            "Your Mac lost its Wi‑Fi. It may be your router or the Wi‑Fi signal."
         case .wifiOrRouter:
             slow
                 ? "Your Mac keeps losing its Wi‑Fi although the signal is strong. It may be your router, or the Wi‑Fi itself."
@@ -124,26 +131,30 @@ public struct Drop: Sendable, Equatable {
         }
     }
 
-    public var firstStep: String? {
-        if movedToHotspot { return nil }
-        if lostCable { return "Check the network cable first: unplug it, plug it back in, and see that your router has power." }
-        if routerRestarted { return "Check that your router has power, and give it a few minutes." }
-        return switch culprit {
-        case .wifi: "Move closer to your router."
-        case .undetermined(.vpn): "Turn off your VPN."
-        case .undetermined(.phoneHotspot): "Move your phone to where its signal is better."
-        default: nil
-        }
-    }
-
-    public var hotspotStep: String {
+    public var recovery: Fix {
+        let home = "If your home Wi‑Fi works again, switch back to it in Wi‑Fi settings."
         if movedToHotspot {
-            return "If nothing comes back, move your phone to where its signal is better, or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call."
+            let title = kind == .outage ? "Give Zoom a moment to reconnect" : "Check Zoom on your hotspot"
+            return Fix(title, "If the call still cuts out, move your phone to a spot with better reception. \(home)")
         }
-        if wasOnHotspot { return "Or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call." }
-        let step = "on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
-        if routerRestarted { return "Meanwhile, turn \(step)" }
-        return firstStep == nil ? "Turn \(step)" : "Still stuck? Turn \(step)"
+        if wasOnHotspot { return Fix("Move your phone to a spot with better reception", home) }
+
+        let hotspot = "Turn on Personal Hotspot on your iPhone, then choose it in Wi‑Fi settings."
+        let fallback = "Still stuck? \(hotspot)"
+        if lostCable {
+            return Fix("Reconnect your network cable", "Unplug it and plug it back in. Check that your router has power. \(fallback)")
+        }
+        if routerRestarted {
+            return Fix("Try your phone's hotspot", "\(hotspot) Once you're back on Zoom, check that your router has power and give it a few minutes.")
+        }
+        if culprit == .wifi || (culprit == .wifiOrRouter && signalWasWeak == true) {
+            return Fix("Move closer to your router", fallback)
+        }
+        if culprit == .undetermined(.vpn) {
+            return Fix("Try Zoom without your VPN", "If you're allowed to disconnect, turn off your VPN. \(fallback)")
+        }
+        if kind == .degraded { return Fix("Pause big downloads and backups", fallback) }
+        return Fix("Try your phone's hotspot", hotspot)
     }
 
     public var chain: [ChainLink] {

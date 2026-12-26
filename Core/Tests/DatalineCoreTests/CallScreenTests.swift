@@ -18,10 +18,9 @@ struct Wording: Sendable, CustomTestStringConvertible {
     var weak: Bool? = false
     var outage: String
     var degraded: String
-    var firstStep: String?
+    var recovery: Fix?
     var chain: [ChainLink]
     var after: String
-    var hotspot: String? = nil
 
     var testDescription: String { name }
 
@@ -30,10 +29,12 @@ struct Wording: Sendable, CustomTestStringConvertible {
     }
 }
 
-private let moveCloser = "Move closer to your router."
-private let checkCable = "Check the network cable first: unplug it, plug it back in, and see that your router has power."
-private let checkPower = "Check that your router has power, and give it a few minutes."
-private let meanwhile = "Meanwhile, turn on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
+private let hotspot = "Turn on Personal Hotspot on your iPhone, then choose it in Wi‑Fi settings."
+private let fallback = "Still stuck? \(hotspot)"
+private let moveCloser = Fix("Move closer to your router", fallback)
+private let checkCable = Fix("Reconnect your network cable", "Unplug it and plug it back in. Check that your router has power. \(fallback)")
+private let whileRestarting = Fix("Try your phone's hotspot", "\(hotspot) Once you're back on Zoom, check that your router has power and give it a few minutes.")
+private let switchHome = "If your home Wi‑Fi works again, switch back to it in Wi‑Fi settings."
 private let pastOnWiFi = "Your router answers, but the internet past it doesn't."
 private let slowPast = "Your router answers, but the internet past it is too slow."
 private let pastRouter = "The trouble looks to be past your router."
@@ -45,16 +46,16 @@ private let wordings = [
         weak: true,
         outage: "Your Wi‑Fi signal got too weak.",
         degraded: "Your Wi‑Fi signal is too weak for video here.",
-        firstStep: moveCloser,
+        recovery: moveCloser,
         chain: routerBroken,
         after: "Your Wi‑Fi signal was too weak."
     ),
     Wording(
         name: "Wi-Fi interference",
         culprit: .wifi,
-        outage: "Your Wi‑Fi had interference, so nothing is getting through.",
-        degraded: "Your Wi‑Fi has interference, and video is struggling.",
-        firstStep: moveCloser,
+        outage: "Interference may have interrupted your Wi‑Fi.",
+        degraded: "Interference may be slowing down your Wi‑Fi.",
+        recovery: moveCloser,
         chain: routerBroken,
         after: "Your Wi‑Fi had interference."
     ),
@@ -62,9 +63,9 @@ private let wordings = [
         name: "Wi-Fi trouble with no signal reading",
         culprit: .wifi,
         weak: nil,
-        outage: "Your Wi‑Fi had interference, so nothing is getting through.",
-        degraded: "Your Wi‑Fi has interference, and video is struggling.",
-        firstStep: moveCloser,
+        outage: "Interference may have interrupted your Wi‑Fi.",
+        degraded: "Interference may be slowing down your Wi‑Fi.",
+        recovery: moveCloser,
         chain: routerBroken,
         after: "Your Wi‑Fi had interference."
     ),
@@ -84,6 +85,7 @@ private let wordings = [
         weak: true,
         outage: "Your Mac lost its Wi‑Fi where the signal is weak. It may be your router, or the weak signal.",
         degraded: "Your Mac lost its Wi‑Fi where the signal is weak. It may be your router, or the weak signal.",
+        recovery: moveCloser,
         chain: routerBroken,
         after: "Your Mac lost its Wi‑Fi where the signal is weak, so it was your router or the weak signal."
     ),
@@ -101,20 +103,18 @@ private let wordings = [
         linkLost: true,
         outage: "Your router seems to have restarted or lost power.",
         degraded: "Your router seems to have restarted or lost power.",
-        firstStep: checkPower,
+        recovery: whileRestarting,
         chain: routerBroken,
-        after: "Your router seems to have restarted or lost power.",
-        hotspot: meanwhile
+        after: "Your router seems to have restarted or lost power."
     ),
     Wording(
         name: "router on Wi-Fi after some seconds of silence",
         culprit: .router,
         outage: "Your router seems to have restarted or lost power.",
         degraded: "Your router seems to have restarted or lost power.",
-        firstStep: checkPower,
+        recovery: whileRestarting,
         chain: routerBroken,
-        after: "Your router seems to have restarted or lost power.",
-        hotspot: meanwhile
+        after: "Your router seems to have restarted or lost power."
     ),
     Wording(
         name: "router on no known connection",
@@ -141,9 +141,9 @@ private let wordings = [
         link: .wired,
         linkLost: nil,
         weak: nil,
-        outage: "Your Mac lost its wired connection.",
-        degraded: "Your Mac keeps losing its wired connection.",
-        firstStep: checkCable,
+        outage: "The trouble may be with your network cable or router.",
+        degraded: "The trouble may be with your network cable or router.",
+        recovery: checkCable,
         chain: routerBroken,
         after: "Your Mac lost its wired connection, so check the cable first."
     ),
@@ -155,7 +155,7 @@ private let wordings = [
         weak: nil,
         outage: "Your Mac lost its wired connection.",
         degraded: "Your Mac keeps losing its wired connection.",
-        firstStep: checkCable,
+        recovery: checkCable,
         chain: routerBroken,
         after: "Your Mac lost its wired connection, so check the cable first."
     ),
@@ -202,17 +202,16 @@ private let wordings = [
         culprit: .undetermined(.phoneHotspot),
         outage: "Your phone's connection is the trouble: nothing is getting through your hotspot.",
         degraded: "Your phone's connection is the trouble: it's too slow for video.",
-        firstStep: "Move your phone to where its signal is better.",
+        recovery: Fix("Move your phone to a spot with better reception", switchHome),
         chain: [ChainLink(.device, .ok), ChainLink(.internet, .broken)],
-        after: "You were on your phone's hotspot, so your phone's connection was the trouble.",
-        hotspot: "Or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call."
+        after: "You were on your phone's hotspot, so your phone's connection was the trouble."
     ),
     Wording(
         name: "VPN",
         culprit: .undetermined(.vpn),
         outage: "A VPN hides the path, so dataline can't tell where the trouble is.",
         degraded: "A VPN hides the path, so dataline can't tell where the trouble is.",
-        firstStep: "Turn off your VPN.",
+        recovery: Fix("Try Zoom without your VPN", "If you're allowed to disconnect, turn off your VPN. \(fallback)"),
         chain: somewhereBroken,
         after: "A VPN hid the path, so dataline couldn't tell where the trouble was."
     ),
@@ -229,16 +228,14 @@ private func record(_ drops: [(Incident.Kind, Culprit, start: Int, end: Int?)], 
     return record
 }
 
-private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it here. If Zoom doesn't reconnect, rejoin the call."
-
 @Suite struct CallScreenTests {
     @Test(arguments: wordings)
     func duringADrop(wording: Wording) {
         for (kind, explanation) in [(Incident.Kind.outage, wording.outage), (.degraded, wording.degraded)] {
             let drop = wording.drop(kind)
             #expect(drop.explanation == explanation)
-            #expect(drop.firstStep == wording.firstStep)
-            #expect(drop.hotspotStep == wording.hotspot ?? (wording.firstStep == nil ? hotspot : "Still stuck? \(hotspot)"))
+            let standard = kind == .outage ? Fix("Try your phone's hotspot", hotspot) : Fix("Pause big downloads and backups", fallback)
+            #expect(drop.recovery == wording.recovery ?? standard)
             #expect(drop.chain == wording.chain)
             #expect(drop.headline(at: at(140)) == (kind == .outage ? "Your internet dropped 40 seconds ago" : "Your internet got too slow for video 40 seconds ago"))
         }
@@ -281,13 +278,23 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
 
     @Test(arguments: [Culprit.isp, .wifi, .wifiOrRouter, .router, .modemOrLine(homeBoxAnswered: true), .undetermined(.notEnoughEvidence)])
     func aHomeDropSeenFromTheHotspotNeverSaysToTurnItOn(culprit: Culprit) {
-        var call = record([(.outage, culprit, 100, nil)], end: nil)
-        call.path.isPhoneHotspot = true
-        guard case .during(let drop) = CallScreen(call: call, report: .waiting) else { Issue.record("expected a drop"); return }
-        #expect(drop.explanation == "Your home internet dropped. You're on your phone's hotspot now.")
-        #expect(drop.firstStep == nil)
-        #expect(drop.hotspotStep == "If nothing comes back, move your phone to where its signal is better, or switch back to your home Wi‑Fi if it works again. If Zoom doesn't reconnect, rejoin the call.")
-        #expect(drop.culprit == culprit)
+        for kind in [Incident.Kind.outage, .degraded] {
+            var call = record([(kind, culprit, 100, nil)], end: nil)
+            call.path.isPhoneHotspot = true
+            guard case .during(let drop) = CallScreen(call: call, report: .waiting) else { Issue.record("expected a drop"); return }
+            let title = kind == .outage ? "Give Zoom a moment to reconnect" : "Check Zoom on your hotspot"
+            let trouble = kind == .outage ? "dropped" : "was too slow"
+            #expect(drop.explanation == "Your home internet \(trouble). You're on your phone's hotspot now.")
+            #expect(drop.recovery == Fix(title, "If the call still cuts out, move your phone to a spot with better reception. \(switchHome)"))
+            #expect(drop.culprit == culprit)
+        }
+    }
+
+    @Test func missingWiFiReadingsDontImplyAStrongSignal() {
+        let lost = Drop(kind: .outage, culprit: .wifiOrRouter, start: at(100), linkLost: true, signalWasWeak: nil)
+        #expect(lost.explanation == "Your Mac lost its Wi‑Fi. It may be your router or the Wi‑Fi signal.")
+        let unknown = Drop(kind: .outage, culprit: .wifiOrRouter, start: at(100), link: nil, linkLost: nil, signalWasWeak: nil)
+        #expect(unknown.explanation == "dataline can't tell whether the trouble is with your Wi‑Fi or your router.")
     }
 
     @Test func aHomeDropKeepsItsCauseBesideAHotspotDrop() {
@@ -325,7 +332,7 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         let during = sample.live.flatMap { CallScreen(call: $0, report: .waiting) }
         let expected: [CallSample: String] = [
             .wifiWeak: "Your Wi‑Fi signal got too weak.",
-            .wifiInterference: "Your Wi‑Fi had interference, so nothing is getting through.",
+            .wifiInterference: named("Wi-Fi interference"),
             .wifiOrRouter: named("lost on a strong signal"),
             .wifiOrRouterConnected: named("router or Wi-Fi while connected"),
             .routerRestart: "Your router seems to have restarted or lost power.",
@@ -383,6 +390,7 @@ private let hotspot = "Turn on Personal Hotspot on your iPhone, then pick it her
         moved.isOnHotspot = true
         steady.take(moved, at: at(103))
         #expect(steady.drop(at: at(103)).isOnHotspot)
+        #expect(steady.drop(at: at(103)).recovery.title == "Give Zoom a moment to reconnect")
     }
 
     @Test func aNewDropStartsFresh() {

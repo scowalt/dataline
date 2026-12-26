@@ -32,3 +32,26 @@ let ``a quiet call gives no steps`` () =
 [<Fact>]
 let ``the overview renders with no devices`` () =
     Assert.Contains("No one is sharing yet", OverviewPage.render "n" clock (at "2026-12-30T00:00:00Z") [])
+
+[<Fact>]
+let ``only active Macs quiet for more than three days get the overview warning`` () =
+    let last = at "2026-12-27T12:00:00Z"
+    let boundary = at "2026-12-30T12:00:00Z"
+    let older = at "2026-12-25T12:00:00Z"
+    let linked: Contact.History =
+        { LinkedAt = last
+          RevokedAt = None
+          CheckedInAt = None
+          ReportReceivedAt = None }
+
+    let warning now contact =
+        let html = OverviewPage.render "n" clock now [ { Name = "Mac"; Contact = contact; Calls = [] } ]
+        html.Contains "Sharing may be paused"
+
+    for contact in
+        [ linked
+          { linked with LinkedAt = older; CheckedInAt = Some last; ReportReceivedAt = Some older }
+          { linked with LinkedAt = older; CheckedInAt = Some older; ReportReceivedAt = Some last } ] do
+        Assert.False(warning boundary contact)
+        Assert.True(warning (boundary + 1.0) contact)
+        Assert.False(Contact.isQuiet (boundary + 1.0) { contact with RevokedAt = Some boundary })

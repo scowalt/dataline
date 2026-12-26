@@ -40,9 +40,11 @@ let private overviewPage (reports: CallReport list) =
         clock
         (at "2026-12-30T00:00:00Z")
         [ { Name = "Sam"
-            LinkedAt = at "2026-12-01T00:00:00Z"
-            RevokedAt = None
-            CheckedInAt = None
+            Contact =
+              { LinkedAt = at "2026-12-01T00:00:00Z"
+                RevokedAt = None
+                CheckedInAt = None
+                ReportReceivedAt = None }
             Calls = reports |> List.mapi (fun i report -> { Id = string i; Report = report }) } ]
 
 let private inner (pattern: string) (html: string) =

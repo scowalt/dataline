@@ -28,7 +28,7 @@ public struct HomeView: View {
 
     public var body: some View {
         #if os(iOS)
-        ScrollView { content }
+        ScrollView { content() }
             .background(Color.groupedBackground)
             .refreshable { await model.check() }
             .sheet(item: $signInPage, onDismiss: { Task { await model.check() } }) { page in
@@ -41,9 +41,9 @@ public struct HomeView: View {
             } else {
                 FittedToScreen {
                     if let calls, calls.state != .notLinked {
-                        CallsView(calls: calls, perform: perform) { content }
+                        CallsView(calls: calls, perform: perform) { content(collapsesDetails: true) }
                     } else {
-                        content
+                        content()
                     }
                 } footer: {
                     EmptyView()
@@ -55,11 +55,12 @@ public struct HomeView: View {
     }
 
     @ViewBuilder
-    var content: some View {
+    func content(collapsesDetails: Bool = false) -> some View {
         if let diagnosis = model.diagnosis {
             DiagnosisView(
                 diagnosis: diagnosis,
                 model: model,
+                collapsesDetails: collapsesDetails,
                 copied: copiedAt != nil,
                 perform: perform,
                 copyReport: copyReport

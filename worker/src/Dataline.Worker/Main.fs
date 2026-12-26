@@ -181,7 +181,7 @@ let private ownerPage (env: Env) (context: Context) (request: Request) (target: 
 let private clearBestEffort (env: Env) (callIds: string list) =
     async {
         for callId in callIds do
-            do! Outbound.clearAlert env callId |> Async.Ignore
+            do! Outbound.clearAlert env (Alerts.Call callId) |> Async.Ignore
     }
 
 let private ownerAction (env: Env) (context: Context) (request: Request) (action: OwnerAction) =
@@ -317,6 +317,8 @@ let private upkeep (env: Env) =
         let! openAlerts = Store.expiredOpenAlerts env.db now
         do! clearBestEffort env openAlerts
         do! Store.deleteExpired env.db now
+        let! contacts = Store.contacts env.db
+        do! Outbound.reconcileQuietMacs env (Array.exists (Contact.isQuiet now) contacts)
         do! Outbound.heartbeat env
     }
 

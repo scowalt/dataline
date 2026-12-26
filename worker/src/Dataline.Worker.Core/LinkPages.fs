@@ -11,9 +11,7 @@ let maxNameLength = 40
 type DeviceRow =
     { Id: string
       Name: string
-      LinkedAt: Instant
-      RevokedAt: Instant option
-      CheckedInAt: Instant option
+      Contact: Contact.History
       AppVersion: string option
       Calls: int }
 
@@ -31,14 +29,14 @@ let private deviceForm (action: string) (id: string) (button: string) =
 
 let private deviceRow (now: Instant) (device: DeviceRow) =
     let status =
-        match device.RevokedAt with
+        match device.Contact.RevokedAt with
         | Some revoked -> $"Sharing ended {ago now revoked}"
-        | None -> $"Linked {ago now device.LinkedAt}"
+        | None -> $"Linked {ago now device.Contact.LinkedAt}"
 
     let seen =
-        match device.CheckedInAt with
-        | Some at -> $", checked in {ago now at}"
-        | None -> ""
+        match device.Contact.CheckedInAt, device.Contact.ReportReceivedAt with
+        | None, None -> ""
+        | _ -> $", last contact {ago now (Contact.latest device.Contact)}"
 
     let version =
         device.AppVersion
@@ -53,7 +51,7 @@ let private deviceRow (now: Instant) (device: DeviceRow) =
               []
               [ el "b" [] [ text device.Name ]
                 el "div" [ cls "meta" ] [ text $"""{status}{seen}{version}, {count device.Calls "report"}""" ] ]
-          (match device.RevokedAt with
+          (match device.Contact.RevokedAt with
            | None -> deviceForm "/links/revoke" device.Id "Stop sharing"
            | Some _ -> el "span" [] [])
           el

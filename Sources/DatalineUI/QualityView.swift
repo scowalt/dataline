@@ -1,9 +1,23 @@
 import DatalineCore
 import SwiftUI
 
+struct CallGradeView: View {
+    let grade: CallGrade
+
+    var body: some View {
+        HStack {
+            Image(systemName: grade == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(grade == .good ? .green : grade == .fair ? .yellow : .red)
+            Text(grade.summary).font(.headline)
+            InfoButton(Explain.grade)
+        }
+    }
+}
+
 struct QualityView: View {
     let diagnosis: Diagnosis
     let model: AppModel
+    let showsGrade: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -12,14 +26,9 @@ struct QualityView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
             VStack(alignment: .leading, spacing: 0) {
-                if let grade = diagnosis.quality?.grade {
-                    HStack {
-                        Image(systemName: grade == .good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(grade == .good ? .green : grade == .fair ? .yellow : .red)
-                        Text(grade.summary).font(.headline)
-                        InfoButton(Explain.grade)
-                    }
-                    .padding(.vertical, 10)
+                if showsGrade, let grade = diagnosis.quality?.grade {
+                    CallGradeView(grade: grade)
+                        .padding(.vertical, 10)
                     Divider()
                 }
                 let internet = diagnosis.quality?.internet

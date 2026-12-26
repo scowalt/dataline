@@ -41,8 +41,9 @@ private struct Findings {
 
     mutating func check(_ drop: Drop, onHotspot: Bool, in context: String) {
         shown.insert(Shown(culprit: drop.culprit.label, link: drop.link, linkLost: drop.linkLost))
-        let blame = [drop.explanation, drop.firstStep ?? "", drop.cause]
-        let everything = blame + [drop.hotspotStep, drop.headline(at: drop.start + 40)]
+        let recovery = drop.recovery
+        let blame = [drop.explanation, recovery.title, drop.cause]
+        let everything = blame + [recovery.detail, drop.headline(at: drop.start + 40)]
         let namesACable = everything.contains { $0.localizedCaseInsensitiveContains("cable") || $0.localizedCaseInsensitiveContains("wired") }
         let namesWiFi = blame.contains { $0.contains("Wi‑Fi") || $0.contains("Wi-Fi") }
         let what = "\(context): \(drop.culprit.label), link \(drop.link.map(\.rawValue) ?? "none"), linkLost \(drop.linkLost.map { "\($0)" } ?? "unknown")"
@@ -215,7 +216,7 @@ private struct Findings {
                 guard !watch.path.isPhoneHotspot, watch.hasOpenIncident,
                       case .during(let drop) = CallScreen(call: notes.annotate(watch.record), report: .waiting) else { return }
                 shownAtHome += 1
-                let text = [drop.explanation, drop.firstStep ?? "", drop.hotspotStep].joined(separator: " ")
+                let text = [drop.explanation, drop.recovery.title, drop.recovery.detail].joined(separator: " ")
                 #expect(!text.contains("phone's connection") && !text.contains("Move your phone") && !text.contains("hotspot now"), "run \(run): \(text)")
                 #expect(text.contains("on Personal Hotspot"), "run \(run): \(text)")
             }

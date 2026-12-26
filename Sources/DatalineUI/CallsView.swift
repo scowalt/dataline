@@ -12,10 +12,15 @@ struct CallsView<Home: View>: View {
         if let drop = calls.drop {
             DropView(steady: drop, perform: perform)
                 .padding()
+                .onAppear(perform: calls.dismissConfirmation)
         } else {
             VStack(spacing: 0) {
                 if case .after(let summary, let status) = calls.summary {
                     SummaryView(summary: summary, status: status, sharingWith: calls.state.sharingWith ?? "", done: calls.dismissSummary)
+                        .padding()
+                        .onAppear(perform: calls.dismissConfirmation)
+                } else if let name = calls.confirmedRecipient {
+                    confirmation(sharingWith: name)
                         .padding()
                 } else {
                     home
@@ -23,6 +28,30 @@ struct CallsView<Home: View>: View {
                 ShareBox(calls: calls)
                     .padding([.horizontal, .bottom])
             }
+        }
+    }
+
+    private func confirmation(sharingWith name: String) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label {
+                    Text("Connected to \(name)")
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+                Text("You're all set")
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("You can close this window. dataline keeps running in the menu bar. It checks your connection during Zoom calls and sends \(name) a report after each call.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button(action: calls.dismissConfirmation) {
+                Text("Done").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
         }
     }
 }
@@ -40,43 +69,37 @@ struct DropView: View {
     }
 
     private func content(_ drop: Drop, at now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("During your Zoom call")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(drop.headline(at: now))
+        let recovery = drop.recovery
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(recovery.title)
                     .font(.title.bold())
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-            }
-
-            ChainView(links: drop.chain, brokenColor: drop.kind == .outage ? .red : .orange)
-                .frame(maxWidth: .infinity)
-
-            Text(drop.explanation)
-                .contentTransition(.opacity)
-                .fixedSize(horizontal: false, vertical: true)
-                .card()
-
-            if let step = drop.firstStep {
-                Text(step)
-                    .font(.headline)
+                Text(recovery.detail)
                     .fixedSize(horizontal: false, vertical: true)
-                    .card()
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
                 Button { perform(.openWiFiSettings) } label: {
                     Text("Open Wi‑Fi settings").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                Text(drop.hotspotStep)
+                Text("If Zoom doesn't reconnect, rejoin the call.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            ChainView(links: drop.chain, brokenColor: drop.kind == .outage ? .red : .orange)
+                .frame(maxWidth: .infinity)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(drop.headline(at: now))
+                    .font(.subheadline.weight(.semibold))
+                Text(drop.explanation)
+                    .contentTransition(.opacity)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .card()
         }
     }
 }
@@ -204,6 +227,8 @@ struct ConsentView: View {
     let calls: CallSharing
     let consent: CallSharing.Consent
 
+    private var recipient: String { calls.consentRecipient ?? "the person who sent you this link" }
+
     private static let sent = [
         "When a Zoom call started and ended, and when your connection dropped or got slow",
         "Your Wi‑Fi signal strength, and how your router, modem and internet provider answered, with their network addresses",
@@ -236,10 +261,11 @@ struct ConsentView: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Share your call reports?")
+                Text(calls.consentRecipient.map { "Share call reports with \($0)?" } ?? "Share call reports?")
                     .font(.title.bold())
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text("With the person who sent you this link, so they can help when your internet drops during a Zoom call.")
+                Text("If Zoom cuts out, \(recipient) can help you figure out why.")
                     .fixedSize(horizontal: false, vertical: true)
                 if let current = calls.state.sharingWith {
                     Text("This replaces your link to \(current).")
@@ -312,7 +338,7 @@ struct ConsentView: View {
 
     private func message(_ problem: Sharing.LinkProblem) -> String {
         switch problem {
-        case .linkDoesNotWork: "This link doesn't work anymore. Ask the person who sent it for a new one."
+        case .linkDoesNotWork: "This link doesn't work anymore. Ask \(recipient) for a new one."
         case .unreachable: "Couldn't reach the server. Check your internet, then choose Share again."
         case .couldNotSave: "This Mac couldn't save the link. Choose Share to try again."
         }

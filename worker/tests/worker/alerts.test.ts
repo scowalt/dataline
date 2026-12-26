@@ -133,6 +133,77 @@ describe("alerts", () => {
   });
 });
 
+describe("linked Macs", () => {
+  const expectReconciliation = async (path: "/alert" | "/clear") => {
+    app.sink.received.length = 0;
+    await app.worker.cron(daily);
+    const requests = app.sink.received.filter(({ path }) => path === "/alert" || path === "/clear");
+    const key = "dataline:quiet-macs";
+    const body = path === "/clear" ? { key } : {
+      key,
+      sev: "P2",
+      title: "No contact from a linked Mac for over 3 days",
+      action: "Check the call reports overview. Sharing may be paused, or the Mac may be asleep or offline.",
+      url: `${app.worker.url}/`,
+    };
+    expect(requests.map((request) => ({ ...request, body: JSON.parse(request.body) }))).toEqual([
+      { path, query: "", method: "POST", authorization: `Bearer ${alertsToken}`, body },
+    ]);
+  };
+
+  test("a link without a first check-in ages from linking and recovers on check-in", async () => {
+    const device = await app.link("New");
+    await expectReconciliation("/clear");
+    await app.worker.sql(`UPDATE devices SET linked_at = unixepoch() - 4 * 86400 WHERE id = '${device.id}'`);
+    await expectReconciliation("/alert");
+    expect(await (await app.get("/")).text()).toContain("Linked 4 days ago. dataline hasn&#39;t checked in yet. Sharing may be paused");
+    await app.worker.cron(retry);
+    expect(app.sink.to("/alert")).toHaveLength(1);
+    expect(app.sink.to("/clear")).toHaveLength(0);
+
+    expect((await app.device(device.token, "POST", "/v1/checkin", '{"appVersion":"1"}')).status).toBe(204);
+    await expectReconciliation("/clear");
+    expect(await (await app.get("/")).text()).not.toContain("Sharing may be paused");
+  });
+
+  test("only one alert covers all quiet Macs, with retries until the last one is revoked or deleted", async () => {
+    const first = await app.link("First");
+    const second = await app.link("Second");
+    await app.worker.sql(`UPDATE devices SET linked_at = unixepoch() - 7 * 86400, checked_in_at = unixepoch() - 4 * 86400
+                          WHERE id IN ('${first.id}', '${second.id}')`);
+    app.sink.answer("/alert", 503);
+    await expectReconciliation("/alert");
+    app.sink.answer("/alert", 200);
+    await expectReconciliation("/alert");
+    expect((await app.form("/links/revoke", { device: first.id })).status).toBe(303);
+    await expectReconciliation("/alert");
+    expect((await app.form("/links/delete", { device: second.id })).status).toBe(303);
+    app.sink.answer("/clear", 503);
+    await expectReconciliation("/clear");
+    app.sink.answer("/clear", 200);
+    await expectReconciliation("/clear");
+  });
+
+  test("receiving a report or its update counts as contact without restarting retention", async () => {
+    const { token, id } = await app.link("Reporting");
+    const call = crypto.randomUUID();
+    await app.worker.sql(`UPDATE devices SET linked_at = unixepoch() - 8 * 86400, checked_in_at = unixepoch() - 6 * 86400 WHERE id = '${id}'`);
+    expect((await app.put(token, call, "{}")).status).toBe(400);
+    await expectReconciliation("/alert");
+    expect((await app.put(token, call, report({ day: "2025-01-01", open: true }))).status).toBe(204);
+    await expectReconciliation("/clear");
+    expect(await (await app.get("/")).text()).not.toContain("Sharing may be paused");
+
+    await app.worker.sql(`UPDATE calls SET received_at = unixepoch() - 4 * 86400 WHERE id = '${call}'`);
+    await expectReconciliation("/alert");
+    expect(await (await app.get("/")).text()).toContain("Last contact 4 days ago. Sharing may be paused");
+    expect(await (await app.get("/links")).text()).toContain("last contact 4 days ago");
+    expect((await app.put(token, call, report({ day: "2025-01-01" }))).status).toBe(204);
+    await expectReconciliation("/clear");
+    expect(await app.worker.rows(`SELECT id FROM calls WHERE id = '${call}' AND received_at < unixepoch() - 3 * 86400`)).toHaveLength(1);
+  });
+});
+
 describe("upkeep", () => {
   test("deletes reports older than 180 days and expired codes, then sends the heartbeat", async () => {
     const old = crypto.randomUUID();

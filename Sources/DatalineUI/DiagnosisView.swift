@@ -4,6 +4,7 @@ import SwiftUI
 struct DiagnosisView: View {
     let diagnosis: Diagnosis
     let model: AppModel
+    let collapsesDetails: Bool
     let copied: Bool
     let perform: (FixAction) -> Void
     let copyReport: () -> Void
@@ -14,17 +15,7 @@ struct DiagnosisView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Text(diagnosis.facts.networkName)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if case .wifi(nil, _) = diagnosis.facts.link, model.location.state == .notAsked {
-                        Button("Show network name") { model.location.ask() }
-                            .font(.subheadline)
-                            .buttonStyle(.borderless)
-                        InfoButton(Explain.networkName(model.platform))
-                    }
-                }
+                if !collapsesDetails { networkName }
                 Text(advice.headline)
                     .font(.title.bold())
                     .fixedSize(horizontal: false, vertical: true)
@@ -56,27 +47,75 @@ struct DiagnosisView: View {
             }
 
             if verdict.isWorking {
-                QualityView(diagnosis: diagnosis, model: model)
+                if collapsesDetails {
+                    callQuality
+                } else {
+                    quality
+                }
             }
 
             if !advice.fixes.isEmpty {
                 FixList(title: verdict.isWorking ? "To improve it" : "Still stuck? Try in order", fixes: advice.fixes, perform: perform)
             }
 
-            HStack {
-                Text("Checked \(diagnosis.checkedAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if model.isChecking { ProgressView().controlSize(.small) }
-                Spacer()
-                Button(copied ? "Copied" : "Copy report", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyReport)
-                    .font(.footnote)
-                Button("Check again", systemImage: "arrow.clockwise") { perform(.checkAgain) }
-                    .labelStyle(.iconOnly)
-                    .disabled(model.isChecking)
+            if collapsesDetails {
+                DisclosureGroup("Details") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        networkName
+                        if verdict.isWorking { quality }
+                        footer
+                    }
+                    .padding(.top, 8)
+                }
+            } else {
+                footer
             }
-            .buttonStyle(.borderless)
         }
+    }
+
+    private var networkName: some View {
+        HStack(spacing: 8) {
+            Text(diagnosis.facts.networkName)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if case .wifi(nil, _) = diagnosis.facts.link, model.location.state == .notAsked {
+                Button("Show network name") { model.location.ask() }
+                    .font(.subheadline)
+                    .buttonStyle(.borderless)
+                InfoButton(Explain.networkName(model.platform))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var callQuality: some View {
+        if let grade = diagnosis.quality?.grade {
+            CallGradeView(grade: grade)
+        } else if model.isMeasuringQuality {
+            ProgressView("Checking call quality…").controlSize(.small)
+        } else {
+            Text("Call quality unavailable").foregroundStyle(.secondary)
+        }
+    }
+
+    private var quality: some View {
+        QualityView(diagnosis: diagnosis, model: model, showsGrade: !collapsesDetails)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Checked \(diagnosis.checkedAt.formatted(date: .omitted, time: .shortened))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if model.isChecking { ProgressView().controlSize(.small) }
+            Spacer()
+            Button(copied ? "Copied" : "Copy report", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyReport)
+                .font(.footnote)
+            Button("Check again", systemImage: "arrow.clockwise") { perform(.checkAgain) }
+                .labelStyle(.iconOnly)
+                .disabled(model.isChecking)
+        }
+        .buttonStyle(.borderless)
     }
 }
 
