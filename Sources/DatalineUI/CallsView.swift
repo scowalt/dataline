@@ -204,6 +204,8 @@ struct ConsentView: View {
     let calls: CallSharing
     let consent: CallSharing.Consent
 
+    private var recipient: String { calls.consentRecipient ?? "the person who sent you this link" }
+
     private static let sent = [
         "When a Zoom call started and ended, and when your connection dropped or got slow",
         "Your Wi‑Fi signal strength, and how your router, modem and internet provider answered, with their network addresses",
@@ -236,10 +238,11 @@ struct ConsentView: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Share your call reports?")
+                Text(calls.consentRecipient.map { "Share call reports with \($0)?" } ?? "Share call reports?")
                     .font(.title.bold())
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text("With the person who sent you this link, so they can help when your internet drops during a Zoom call.")
+                Text("If Zoom cuts out, \(recipient) can help you figure out why.")
                     .fixedSize(horizontal: false, vertical: true)
                 if let current = calls.state.sharingWith {
                     Text("This replaces your link to \(current).")
@@ -312,7 +315,7 @@ struct ConsentView: View {
 
     private func message(_ problem: Sharing.LinkProblem) -> String {
         switch problem {
-        case .linkDoesNotWork: "This link doesn't work anymore. Ask the person who sent it for a new one."
+        case .linkDoesNotWork: "This link doesn't work anymore. Ask \(recipient) for a new one."
         case .unreachable: "Couldn't reach the server. Check your internet, then choose Share again."
         case .couldNotSave: "This Mac couldn't save the link. Choose Share to try again."
         }

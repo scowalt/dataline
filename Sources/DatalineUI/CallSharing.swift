@@ -22,6 +22,7 @@ public final class CallSharing {
         var phase = Phase.asking
     }
 
+    let consentRecipient: String?
     public var consent: Consent?
 
     private let sharing: Sharing
@@ -58,6 +59,7 @@ public final class CallSharing {
             server = url
         }
         #endif
+        consentRecipient = server == Self.productionServer ? "Scott" : nil
         let bundle = Bundle.main
         sharing = Sharing(
             client: SharingClient(server: server),
