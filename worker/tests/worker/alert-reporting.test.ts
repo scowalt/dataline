@@ -51,6 +51,11 @@ function app(db: Database) {
     });
     return worker.fetch(request, env, context);
   };
+  const nativeError = () => worker.fetch(new Request("https://example.test/v1/native-errors", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: JSON.stringify({ code: "outbox_write", platform: "macos", build: "42" }),
+  }), env, context);
   const cron = (schedule = retry) => worker.scheduled(schedule, env, context);
   const state = () => db.query("SELECT alert, alert_claimed_at FROM calls").get();
   const events: string[] = [];
@@ -68,7 +73,7 @@ function app(db: Database) {
     if (reply instanceof Error) throw reply;
     return new Response("private response", { status: reply });
   });
-  return { env, put, cron, drain, state, events, requests, answer, logs };
+  return { env, put, nativeError, cron, drain, state, events, requests, answer, logs };
 }
 
 function expectEvent(events: string[], handler: string, transaction: string, type: string, value: string) {
@@ -160,6 +165,25 @@ test("a missed daily heartbeat reports only the operation and status", async () 
   await drain();
   expectEvent(events, "router", "heartbeat", "AlertSendError", "heartbeat: HTTP 502");
   expect(requests).toEqual([`${router}/clear`, heartbeat, tracking]);
+});
+
+test("native reporting failures never send a second error, log the input or schedule a retry", async () => {
+  using db = new Database(":memory:");
+  const { env, nativeError, drain, requests, answer, logs } = app(db);
+  answer.set(tracking, new Error("private transport error"));
+  expect((await nativeError()).status).toBe(204);
+  expect(await drain()).toEqual(["fulfilled"]);
+  answer.set(tracking, 500);
+  expect((await nativeError()).status).toBe(204);
+  expect(await drain()).toEqual(["fulfilled"]);
+  env.ERROR_TRACKING_KEY = "";
+  expect((await nativeError()).status).toBe(204);
+  expect(await drain()).toEqual([]);
+  db.exec("DROP TABLE devices");
+  expect((await nativeError()).status).toBe(503);
+  expect(await drain()).toEqual([]);
+  expect(requests).toEqual([tracking, tracking]);
+  expect(logs.mock.calls).toEqual([]);
 });
 
 test("invalid reports and healthy deliveries do not produce exceptions", async () => {

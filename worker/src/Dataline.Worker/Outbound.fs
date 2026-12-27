@@ -44,6 +44,19 @@ let private capture (env: Env) (context: Context) origin failure =
     with _ ->
         log "error_tracking_unavailable"
 
+let reportNative (env: Env) (context: Context) error =
+    match ErrorTracking.destination env.errorTrackingHost env.errorTrackingKey with
+    | None -> ()
+    | Some destination ->
+        async {
+            try
+                let body = ErrorTracking.nativeBody destination (isoNow ()) error
+                do! sendDirect "POST" destination.Endpoint [ "content-type", "application/json" ] (Some body) |> Async.Ignore
+            with _ -> ()
+        }
+        |> Async.StartAsPromise
+        |> context.waitUntil
+
 let report (env: Env) (context: Context) (origin: ErrorTracking.Origin) (failure: exn) =
     let failed: ErrorTracking.Failure =
         { Name = errorName failure

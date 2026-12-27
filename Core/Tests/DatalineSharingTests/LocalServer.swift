@@ -20,14 +20,17 @@ final class LocalServer: @unchecked Sendable {
         var body = ""
         var headers: [String] = []
         var delay: Double = 0
+        var waitForDisconnect = false
     }
 
     let port: UInt16
     private let lock = NSLock()
     private var listener: Int32 = -1
     private var received: [Request] = []
+    private var disconnected = false
     private var answers: @Sendable (Request) -> Response = { _ in Response(status: 204) }
 
+    var sawDisconnect: Bool { lock.withLock { disconnected } }
     var url: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
     var requests: [Request] { lock.withLock { received } }
@@ -106,6 +109,10 @@ final class LocalServer: @unchecked Sendable {
                 return answers
             }
             let response = answer(request)
+            if response.waitForDisconnect {
+                if recv(client, &buffer, 1, 0) <= 0 { lock.withLock { disconnected = true } }
+                return
+            }
             if response.delay > 0 { Thread.sleep(forTimeInterval: response.delay) }
             let headers = (["Content-Length: \(response.body.utf8.count)", "Connection: close"] + response.headers).joined(separator: "\r\n")
             let text = "HTTP/1.1 \(response.status) Status\r\n\(headers)\r\n\r\n\(response.body)"

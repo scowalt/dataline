@@ -1,4 +1,5 @@
 #if os(macOS)
+import CryptoKit
 import DatalineSharing
 import Foundation
 import Security
@@ -32,6 +33,10 @@ public struct KeychainTokens: TokenStore {
         default:
             return .unreadable
         }
+    }
+
+    public func fingerprint(for token: String) -> Data {
+        Data(SHA256.hash(data: Data(token.utf8)))
     }
 
     public func write(_ token: String) throws {

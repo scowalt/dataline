@@ -42,14 +42,24 @@ public struct SharingClient: Sendable {
         _ = try await send("POST", "v1/checkin", token: token, body: JSONEncoder().encode(["appVersion": appVersion]))
     }
 
+    func report(_ failure: ReportOutbox.Failure, build: String, token: String) async throws {
+        let body = try JSONEncoder().encode(["code": failure.rawValue, "platform": "macos", "build": build])
+        _ = try await send("POST", "v1/native-errors", token: token, body: body, diagnostic: true)
+    }
+
     public func deleteDevice(token: String) async throws {
         _ = try await send("DELETE", "v1/device", token: token)
     }
 
-    private func send(_ method: String, _ path: String, token: String? = nil, body: Data? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, token: String? = nil, body: Data? = nil, diagnostic: Bool = false) async throws -> Data {
         var request = URLRequest(url: server.appending(path: path))
         request.httpMethod = method
         request.httpBody = body
+        if diagnostic {
+            request.httpShouldHandleCookies = false
+            request.setValue("dataline", forHTTPHeaderField: "User-Agent")
+            request.setValue("*", forHTTPHeaderField: "Accept-Language")
+        }
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else {

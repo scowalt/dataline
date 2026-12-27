@@ -7,6 +7,12 @@ public actor ReportOutbox {
         let generation: Int
     }
 
+    public enum Failure: String, Sendable {
+        case read = "outbox_read"
+        case decode = "outbox_decode"
+        case write = "outbox_write"
+    }
+
     public enum Event: Sendable, Equatable {
         case accepted(UUID)
         case rejected(UUID, status: Int)
@@ -23,6 +29,7 @@ public actor ReportOutbox {
     private let retryDelays: [Duration]
     private let now: @Sendable () -> Date
     private let token: @Sendable () -> TokenReading
+    private let report: @Sendable (Failure) -> Void
     private let notify: @Sendable (Event) async -> Void
 
     private var isOpen = false
@@ -41,6 +48,7 @@ public actor ReportOutbox {
         retryDelays: [Duration] = ReportOutbox.defaultRetryDelays,
         now: @escaping @Sendable () -> Date = { Date() },
         token: @escaping @Sendable () -> TokenReading,
+        report: @escaping @Sendable (Failure) -> Void = { _ in },
         notify: @escaping @Sendable (Event) async -> Void
     ) {
         self.directory = directory
@@ -49,6 +57,7 @@ public actor ReportOutbox {
         self.retryDelays = retryDelays
         self.now = now
         self.token = token
+        self.report = report
         self.notify = notify
     }
 
@@ -186,23 +195,57 @@ public actor ReportOutbox {
     }
 
     private func write(_ record: CallRecord, id: UUID) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try CallRecord.encoder().encode(record).write(to: url(id), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try CallRecord.encoder().encode(record).write(to: url(id), options: .atomic)
+        } catch {
+            reportStorageError(error, as: .write, at: url(id))
+            throw error
+        }
     }
 
     private func remove(_ id: UUID) {
         try? FileManager.default.removeItem(at: url(id))
     }
 
+    private func reportStorageError(_ error: Error, as failure: Failure, at file: URL) {
+        guard isOpen else { return }
+        if let error = error as? CocoaError {
+            switch error.code {
+            case .fileReadNoPermission, .fileWriteNoPermission, .userCancelled: return
+            case .fileNoSuchFile, .fileReadNoSuchFile:
+                guard FileManager.default.fileExists(atPath: file.path) else { return }
+            default: break
+            }
+        }
+        report(failure)
+    }
+
     private func pending() -> [(UUID, CallRecord)] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
+        } catch {
+            reportStorageError(error, as: .read, at: directory)
+            return []
+        }
         return names.compactMap { name -> (UUID, CallRecord)? in
             guard name.hasSuffix(".json"), let id = UUID(uuidString: String(name.dropLast(5))) else { return nil }
-            guard let data = try? Data(contentsOf: url(id)), let record = try? CallRecord.decoder().decode(CallRecord.self, from: data) else {
+            let data: Data
+            do {
+                data = try Data(contentsOf: url(id))
+            } catch {
+                reportStorageError(error, as: .read, at: url(id))
                 remove(id)
                 return nil
             }
-            return (id, record)
+            do {
+                return (id, try CallRecord.decoder().decode(CallRecord.self, from: data))
+            } catch {
+                reportStorageError(error, as: .decode, at: url(id))
+                remove(id)
+                return nil
+            }
         }
         .sorted { $0.1.start < $1.1.start }
     }

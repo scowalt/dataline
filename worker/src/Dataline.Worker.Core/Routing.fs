@@ -16,6 +16,7 @@ type DeviceCommand =
     | EndSharing
     | PutCall of id: string
     | CheckIn
+    | NativeError
 
 type Route =
     | Health
@@ -60,6 +61,7 @@ let route (verb: string) (path: string) =
     | "/v1/link" -> only "POST" verb RedeemLink
     | "/v1/device" -> only "DELETE" verb (Device EndSharing)
     | "/v1/checkin" -> only "POST" verb (Device CheckIn)
+    | "/v1/native-errors" -> only "POST" verb (Device NativeError)
     | _ ->
         match captured $"^/calls/({uuid})$" path with
         | Some id -> reading verb (Owner(CallPage(id.ToLowerInvariant())))
@@ -85,5 +87,6 @@ let template (route: Route) =
     | Device EndSharing -> "/v1/device"
     | Device(PutCall _) -> "/v1/calls/{id}"
     | Device CheckIn -> "/v1/checkin"
+    | Device NativeError -> "/v1/native-errors"
     | MethodNotAllowed _
     | NotFound -> "other"

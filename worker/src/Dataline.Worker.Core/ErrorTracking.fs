@@ -31,6 +31,53 @@ let destination (host: string option) (key: string option) : Destination option 
     else
         Some { Endpoint = $"{host}/i/v0/e/"; Key = key }
 
+type NativeError =
+    private
+        { Code: string
+          Build: string
+          Name: string
+          Message: string }
+
+let parseNativeError body =
+    match parse body with
+    | Some(JObject fields as json) when fields.Length = 3 ->
+        match field "code" json, field "platform" json, field "build" json with
+        | JString code, JString "macos", JString build when build.Length <= 32 && Regex.IsMatch(build, @"^[0-9]+(\.[0-9]+){0,2}(?![\s\S])") ->
+            let error name message = Some { Code = code; Build = build; Name = name; Message = message }
+
+            match code with
+            | "outbox_read" -> error "DatalineOutboxReadError" "Could not read a queued call report."
+            | "outbox_decode" -> error "DatalineOutboxDecodeError" "Could not decode a queued call report."
+            | "outbox_write" -> error "DatalineOutboxWriteError" "Could not save a queued call report."
+            | _ -> None
+        | _ -> None
+    | _ -> None
+
+let nativeBody (destination: Destination) timestamp (error: NativeError) =
+    let thrown =
+        JObject
+            [ "type", JString error.Name
+              "value", JString error.Message
+              "mechanism", JObject [ "type", JString "native"; "handled", JBool true; "synthetic", JBool true ] ]
+
+    JObject
+        [ "api_key", JString destination.Key
+          "event", JString "$exception"
+          "distinct_id", JString "dataline-native"
+          "timestamp", JString timestamp
+          "properties",
+          JObject
+              [ "$exception_list", JArray [ thrown ]
+                "$exception_level", JString "error"
+                "$process_person_profile", JBool false
+                "$geoip_disable", JBool true
+                "$lib", JString library
+                "native", JBool true
+                "code", JString error.Code
+                "platform", JString "macos"
+                "build", JString error.Build ] ]
+    |> serialize
+
 let private redactions =
     [ @"\{[\s\S]*\}|\[\s*[\{\[""][\s\S]*", "[data]"
       @"[A-Za-z][A-Za-z0-9+.-]*://[^\s'""<>]+", "[url]"

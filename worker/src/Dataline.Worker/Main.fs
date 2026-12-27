@@ -126,6 +126,33 @@ let private checkIn (env: Env) (request: Request) (deviceId: string) =
             | _ -> return problem 400 "INVALID_BODY" "Send an appVersion."
         })
 
+let private allowNativeError =
+    let counts = System.Collections.Generic.Dictionary<string, int>()
+    let mutable resetAt = 0.0
+    fun deviceId ->
+        let now = nowSeconds ()
+        if now >= resetAt then
+            counts.Clear()
+            resetAt <- now + 60.0
+
+        match counts.TryGetValue deviceId with
+        | true, count when count >= 3 -> false
+        | false, _ when counts.Count >= 256 -> false
+        | _, count ->
+            counts.[deviceId] <- count + 1
+            true
+
+let private nativeError env context request deviceId =
+    bodyWithin 256 request (fun body ->
+        async {
+            match ErrorTracking.parseNativeError body with
+            | None -> return problem 400 "INVALID_BODY" "Invalid error report."
+            | Some _ when not (allowNativeError deviceId) -> return empty 429
+            | Some error ->
+                Outbound.reportNative env context error
+                return empty 204
+        })
+
 let private deviceCommand (env: Env) (context: Context) (request: Request) (command: DeviceCommand) =
     async {
         match! deviceOf env request with
@@ -137,6 +164,7 @@ let private deviceCommand (env: Env) (context: Context) (request: Request) (comm
                 return empty 204
             | PutCall callId -> return! putCall env context request deviceId callId
             | CheckIn -> return! checkIn env request deviceId
+            | NativeError -> return! nativeError env context request deviceId
     }
 
 let private managePage (env: Env) (status: int) (created: LinkPages.NewLink option) (problem: string option) =
@@ -296,7 +324,9 @@ let fetch (request: Request) (env: Env) (context: Context) : JS.Promise<Response
     async {
         try
             return! handle env context request route
-        with failure ->
+        with
+        | _ when route = Device NativeError -> return empty 503
+        | failure ->
             Outbound.report env context (ErrorTracking.Request(request.method, template route)) failure
 
             match route with

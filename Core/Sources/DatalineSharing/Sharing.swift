@@ -9,6 +9,7 @@ public enum TokenReading: Sendable, Equatable {
 
 public protocol TokenStore: Sendable {
     func read() -> TokenReading
+    func fingerprint(for token: String) -> Data
     func write(_ token: String) throws
     func delete()
 }
@@ -63,6 +64,7 @@ public final class Sharing {
     public private(set) var outbox: ReportOutbox!
 
     private let client: SharingClient
+    private let errors: NativeErrors
     private let appVersion: String
     private let defaults: any SharingDefaults
     private let tokens: any TokenStore
@@ -77,10 +79,12 @@ public final class Sharing {
         defaults: any SharingDefaults,
         tokens: any TokenStore,
         loginItem: any LoginItem,
+        nativeBuild: String? = nil,
         retryDelays: [Duration] = ReportOutbox.defaultRetryDelays,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.client = client
+        errors = NativeErrors(server: client.server, build: nativeBuild, defaults: defaults, tokens: tokens)
         self.appVersion = appVersion
         self.defaults = defaults
         self.tokens = tokens
@@ -94,6 +98,7 @@ public final class Sharing {
             retryDelays: retryDelays,
             now: now,
             token: { tokens.read() },
+            report: { [errors] in errors.record($0) },
             notify: { [weak self] event in await self?.handle(event) }
         )
     }
@@ -103,6 +108,7 @@ public final class Sharing {
             if state != .notLinked { await outbox.close() }
             return
         }
+        errors.resume()
         await outbox.open()
         if tokens.read() == .missing { return await loseLink() }
         await outbox.recover()
@@ -116,6 +122,7 @@ public final class Sharing {
     }
 
     public func link(_ link: JoinLink, openAtLogin: Bool) async throws {
+        errors.revoke()
         let previous = state == .notLinked ? nil : readableToken
         let linked: SharingClient.Linked
         do {
@@ -138,6 +145,7 @@ public final class Sharing {
         defaults.removeObject(forKey: Keys.lastCheckIn)
         let name = String(linked.sharingWith.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
         state = state.after(.linked(sharingWith: name.isEmpty ? Self.unnamed : name))
+        errors.consent(to: linked.token)
         relinked?()
         if let previous { try? await client.deleteDevice(token: previous) }
         await checkInIfDue()
@@ -145,7 +153,12 @@ public final class Sharing {
 
     public func setSharing(_ on: Bool) async {
         let next = state.after(on ? .switchedOn : .switchedOff)
-        if next.isOn { await outbox.open() }
+        if next.isOn {
+            await outbox.open()
+            errors.resume()
+        } else {
+            errors.pause()
+        }
         state = next
         if state.isOn {
             await sendWhatIsDue()
@@ -156,6 +169,7 @@ public final class Sharing {
     }
 
     public func remove() async {
+        errors.revoke()
         let token = readableToken
         state = state.after(.removed)
         cancelCheckIn()
@@ -199,6 +213,7 @@ public final class Sharing {
     }
 
     private func loseLink() async {
+        errors.pause()
         await outbox.close()
         refused()
     }
@@ -221,6 +236,7 @@ public final class Sharing {
     }
 
     private func refused() {
+        errors.revoke()
         guard state.isOn else { return }
         tokens.delete()
         state = state.after(.refusedByServer)

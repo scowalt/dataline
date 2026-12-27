@@ -73,13 +73,23 @@ public final class CallSharing {
         #endif
         consentRecipient = server == Self.productionServer ? "Scott" : nil
         let bundle = Bundle.main
+        let nativeBuild: String?
+        #if DEBUG
+        nativeBuild = nil
+        #else
+        let environment = ProcessInfo.processInfo.environment
+        nativeBuild = bundle.bundleIdentifier == "com.scowalt.dataline" && !arguments.contains("-demo")
+            && environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" && environment["XCTestConfigurationFilePath"] == nil
+            ? bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String : nil
+        #endif
         sharing = Sharing(
             client: SharingClient(server: server),
             directory: URL.applicationSupportDirectory.appending(path: "Reports", directoryHint: .isDirectory),
             appVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
             defaults: UserDefaults.standard,
             tokens: KeychainTokens(service: bundle.bundleIdentifier ?? "com.scowalt.dataline"),
-            loginItem: OpenAtLogin()
+            loginItem: OpenAtLogin(),
+            nativeBuild: nativeBuild
         )
         let detector = Detector()
         self.detector = detector
