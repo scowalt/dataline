@@ -7,6 +7,8 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
     private var isLocked = false
+    private var fingerprints: [String: Data] = [:]
+    var failWrite = false
 
     init(_ token: String? = nil) {
         self.token = token
@@ -14,7 +16,18 @@ final class MemoryTokens: TokenStore, @unchecked Sendable {
 
     func lockKeychain(_ locked: Bool) { lock.withLock { isLocked = locked } }
     func read() -> TokenReading { lock.withLock { isLocked ? .unreadable : token.map(TokenReading.token) ?? .missing } }
-    func write(_ token: String) throws { lock.withLock { self.token = token } }
+    func fingerprint(for token: String) -> Data {
+        lock.withLock {
+            if let existing = fingerprints[token] { return existing }
+            let id = Data(UUID().uuidString.utf8)
+            fingerprints[token] = id
+            return id
+        }
+    }
+    func write(_ token: String) throws {
+        if failWrite { throw CocoaError(.fileWriteUnknown) }
+        lock.withLock { self.token = token }
+    }
     func delete() { lock.withLock { token = nil } }
 }
 
@@ -112,7 +125,7 @@ final class LinkRig {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func sharing() -> Sharing {
+    func sharing(build: String? = "0.2.2") -> Sharing {
         let clock = clock
         return Sharing(
             client: SharingClient(server: server.url, timeout: 5),
@@ -121,6 +134,7 @@ final class LinkRig {
             defaults: defaults,
             tokens: tokens,
             loginItem: loginItem,
+            nativeBuild: build,
             retryDelays: [],
             now: { clock.now }
         )

@@ -149,16 +149,19 @@ let readText (limit: int) (request: Request) : Async<string option> =
                 return Some text
     }
 
-[<Emit("fetch($0, { method: $1, headers: $2, body: $3, signal: AbortSignal.timeout(5000) })")>]
-let private fetchWith (url: string) (method: string) (headers: obj) (body: objnull) : JS.Promise<Response> = jsNative
+[<Emit("fetch($0, { method: $1, headers: $2, body: $3, redirect: $4, signal: AbortSignal.timeout(5000) })")>]
+let private fetchWith (url: string) (method: string) (headers: obj) (body: objnull) (redirect: string) : JS.Promise<Response> = jsNative
 
-let send (method: string) (url: string) (headers: (string * string) list) (body: string option) =
+let private sendWith (redirect: string) (method: string) (url: string) (headers: (string * string) list) (body: string option) =
     let content: objnull =
         match body with
         | Some text -> box text
         | None -> null
 
-    fetchWith url method (fromEntries (Array.ofList headers)) content |> Async.AwaitPromise
+    fetchWith url method (fromEntries (Array.ofList headers)) content redirect |> Async.AwaitPromise
+
+let send = sendWith "follow"
+let sendDirect = sendWith "manual"
 
 [<Emit("(() => { try { const parts = new Intl.DateTimeFormat('en-US', { timeZone: $0, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date($1 * 1000)); return ['year', 'month', 'day', 'hour', 'minute', 'second'].map(type => Number(parts.find(part => part.type === type).value)); } catch { return null; } })()")>]
 let private zonedParts (timeZone: string) (instant: float) : int array option = jsNative

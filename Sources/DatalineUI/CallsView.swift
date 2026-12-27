@@ -235,6 +235,7 @@ struct ConsentView: View {
         "Whether your Mac used Wi‑Fi, a network cable or a phone's hotspot, and whether a VPN was on",
         "Your internet provider's name, your time zone and dataline's version",
         "Once a day, that dataline is running",
+        "If dataline can't read or save a report while sharing is on, PostHog gets the error type, macOS and dataline's build number",
     ]
 
     private static let neverSent = [

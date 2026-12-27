@@ -63,6 +63,12 @@ One report per call, updated when a drop ends and when the call ends, and a chec
 
 Records wait as JSON files in `Reports` under the app's Application Support folder until the server accepts them, for at most 14 days. A failed send is retried after 5 seconds, 30 seconds, 2 minutes and then every 5 minutes, and when the network changes. A record left open by a crash is closed at its last beat and sent at the next launch. A 401, or a token that is gone from the Keychain, ends sharing until a new link is opened; a Keychain that is only locked is tried again. A 400, 404 or 413 for a finished call is final, so that report is dropped and the screen says it couldn't be sent.
 
+The Mac's **Share** screen also lists this under **Sent**:
+
+> If dataline can't read or save a report while sharing is on, PostHog gets the error type, macOS and dataline's build number
+
+Only Macs linked or deliberately relinked after this notice can send these errors. Updating the app, restarting it or turning sharing back on doesn't opt in an older link. The Mac saves a versioned fingerprint of the link's Keychain token, not the token itself, in local preferences. Pausing cancels pending errors. Removing the link, starting a new link attempt or receiving a refusal clears consent. The Mac sends each type at most once per uninterrupted sharing session. It never saves errors for later or retries them. No call details, network addresses or device identifiers go in the error report.
+
 ### Debug builds
 
 ```bash
@@ -194,7 +200,10 @@ Scott's pages sit behind Cloudflare Access, and the Worker checks the Access tok
 | `POST /v1/link` | `{"code":"..."}` | 200 `{"token":"...","sharingWith":"Scott"}` | 404 for a used, expired or unknown code |
 | `PUT /v1/calls/<uuid>` | A report | 204 | 400 unreadable, 401 sharing ended, 404 another device's call, 413 over 256 KB |
 | `POST /v1/checkin` | `{"appVersion":"..."}` | 204 | 400, 401 |
+| `POST /v1/native-errors` | `{"code":"outbox_decode","platform":"macos","build":"0.2.2"}` | 204 | 400, 401, 413, 429, 503 |
 | `DELETE /v1/device` | | 204, and the token stops working | 401 |
+
+The error route is public so a linked Mac can reach it off the home network. It requires that Mac's active bearer token. Scott can revoke one Mac on `/links` without affecting any other Mac. The route can only submit a fixed error type (`outbox_read`, `outbox_decode` or `outbox_write`) with `macos` and the app's numeric or dotted build number. It accepts at most 256 bytes and limits each Mac to three valid reports per minute per Worker instance. It doesn't read or write calls, count as a check-in or store errors in D1. The Worker sends a handled exception to PostHog without the token, device ID or request details.
 
 A report has `schemaVersion` 1, `app`, `appVersion`, `startedAt`, `endedAt` (null while the call is open), `timeZone`, `link` (`wifi`, `wired`, `other`), `vpn`, `provider` (`name`, `asn`, or null), `legs` and `incidents`. `worker/tests/worker/support/reports.ts` builds complete ones. A leg is `router`, `homeBox`, `ispEdge` or `internet`, with `address` and `answeredWhenHealthy`. An incident has `startedAt`, `endedAt`, `kind` (`outage`, `degraded`), `culprit`, `link`, `linkLost`, `during`, `after`, `series` and `traces`. `linkLost` is true when the Mac had no Wi‑Fi or cable connection at all at the point the culprit was judged, false when it stayed connected, and null or absent when unknown. An incident's `link` takes the same values as the call's: the connection in use when the culprit was judged, or the last one before it was lost. Null or absent means the call's `link`. `culprit.kind` is `wifi`, `wifiOrRouter`, `router`, `modemOrLine` (with `homeBoxAnswered`), `isp` or `undetermined` (with `reason`: `noHealthyBaseline`, `routerNeverAnswered`, `ispEdgeUnknown`, `vpn`, `notEnoughEvidence`, `phoneHotspot`). A `series` row is `[seconds, signal dBm, router ms, homeBox ms, ispEdge ms, internet ms]`, at most 180 rows. A time must fall in the years 2000 to 2100 in UTC.
 
