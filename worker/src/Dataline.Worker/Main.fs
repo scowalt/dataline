@@ -48,8 +48,16 @@ let private tooLarge () = problem 413 "TOO_LARGE" "The body is too large."
 let private unauthorized () = problem 401 "UNAUTHORIZED" "The token is missing or no longer valid."
 let private unknownLink () = problem 404 "UNKNOWN_LINK" "This join link doesn't work."
 
-let private later (context: Context) (work: Async<unit>) =
-    work |> Async.StartAsPromise |> context.waitUntil
+let private later (env: Env) (context: Context) operation (work: Async<unit>) =
+    async {
+        try
+            do! work
+        with failure ->
+            Outbound.reportAlertWork env context (ErrorTracking.Background operation) $"Background {operation} failed"
+            raise failure
+    }
+    |> Async.StartAsPromise
+    |> context.waitUntil
 
 let private bodyWithin (limit: int) (request: Request) (handle: string -> Async<Response>) =
     async {
@@ -103,7 +111,7 @@ let private putCall (env: Env) (context: Context) (request: Request) (deviceId: 
                 | Store.NotTheirs -> return problem 404 "NOT_FOUND" "Not found."
                 | Store.Stored owed ->
                     if owed then
-                        later context (Outbound.raiseAlert env callId)
+                        later env context "alert_raise" (Outbound.raiseAlert env context callId)
 
                     return empty 204
         })
@@ -173,15 +181,15 @@ let private ownerPage (env: Env) (context: Context) (request: Request) (target: 
                     let! toClear = Store.requestClear env.db callId
 
                     if toClear then
-                        later context (Outbound.clearRequested env callId)
+                        later env context "alert_clear" (Outbound.clearRequested env context callId)
 
                 return response
     }
 
-let private clearBestEffort (env: Env) (callIds: string list) =
+let private clearBestEffort (env: Env) (context: Context) (callIds: string list) =
     async {
         for callId in callIds do
-            do! Outbound.clearAlert env (Alerts.Call callId) |> Async.Ignore
+            do! Outbound.clearAlert env context (Alerts.Call callId) |> Async.Ignore
     }
 
 let private ownerAction (env: Env) (context: Context) (request: Request) (action: OwnerAction) =
@@ -216,7 +224,7 @@ let private ownerAction (env: Env) (context: Context) (request: Request) (action
                 let deviceId = defaultArg (formValue body "device") ""
                 let! openAlerts = Store.openAlertsOf env.db deviceId
                 do! Store.deleteDevice env.db deviceId
-                later context (clearBestEffort env openAlerts)
+                later env context "alert_clear" (clearBestEffort env context openAlerts)
                 return toDevices ()
         })
 
@@ -298,28 +306,28 @@ let fetch (request: Request) (env: Env) (context: Context) : JS.Promise<Response
     }
     |> Async.StartAsPromise
 
-let private retryAlerts (env: Env) =
+let private retryAlerts (env: Env) (context: Context) =
     async {
         let! owed = Store.owedAlerts env.db
 
         for callId in owed do
-            do! Outbound.raiseAlert env callId
+            do! Outbound.raiseAlert env context callId
 
         let! clears = Store.pendingClears env.db
 
         for callId in clears do
-            do! Outbound.clearRequested env callId
+            do! Outbound.clearRequested env context callId
     }
 
-let private upkeep (env: Env) =
+let private upkeep (env: Env) (context: Context) =
     async {
         let now = nowSeconds ()
         let! openAlerts = Store.expiredOpenAlerts env.db now
-        do! clearBestEffort env openAlerts
+        do! clearBestEffort env context openAlerts
         do! Store.deleteExpired env.db now
         let! contacts = Store.contacts env.db
-        do! Outbound.reconcileQuietMacs env (Array.exists (Contact.isQuiet now) contacts)
-        do! Outbound.heartbeat env
+        do! Outbound.reconcileQuietMacs env context (Array.exists (Contact.isQuiet now) contacts)
+        do! Outbound.heartbeat env context
     }
 
 let scheduled (controller: obj) (env: Env) (context: Context) : JS.Promise<unit> =
@@ -328,11 +336,12 @@ let scheduled (controller: obj) (env: Env) (context: Context) : JS.Promise<unit>
     async {
         try
             if expression = retryCron then
-                do! retryAlerts env
+                do! retryAlerts env context
             else
-                do! upkeep env
+                do! upkeep env context
         with failure ->
-            Outbound.report env context (ErrorTracking.Scheduled expression) failure
+            let message = if expression = retryCron then "Alert retry failed" else "Daily upkeep failed"
+            Outbound.reportAlertWork env context (ErrorTracking.Scheduled expression) message
             raise failure
     }
     |> Async.StartAsPromise

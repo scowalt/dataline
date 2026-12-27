@@ -9,6 +9,8 @@ type Destination = { Endpoint: string; Key: string }
 type Origin =
     | Request of method: string * route: string
     | Scheduled of expression: string
+    | Background of operation: string
+    | Router of operation: string
 
 type Failure =
     { Name: string
@@ -71,10 +73,12 @@ let body
     (origin: Origin)
     (failure: Failure)
     : string =
-    let handler, transaction =
+    let handler, transaction, handled, synthetic =
         match origin with
-        | Request(method, route) -> "fetch", $"{method} {route}"
-        | Scheduled expression -> "scheduled", $"cron {expression}"
+        | Request(method, route) -> "fetch", $"{method} {route}", false, false
+        | Scheduled expression -> "scheduled", $"cron {expression}", false, true
+        | Background operation -> "background", operation, false, true
+        | Router operation -> "router", operation, true, true
 
     let frames =
         match failure.Stack with
@@ -84,7 +88,7 @@ let body
     let thrown =
         [ "type", JString(scrub failure.Name)
           "value", JString(scrub failure.Message)
-          "mechanism", JObject [ "type", JString handler; "handled", JBool false; "synthetic", JBool false ] ]
+          "mechanism", JObject [ "type", JString handler; "handled", JBool handled; "synthetic", JBool synthetic ] ]
         @ (if frames.IsEmpty then
                []
            else
