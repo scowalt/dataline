@@ -9,6 +9,7 @@ public enum Sample: String, CaseIterable, Sendable {
     case names
     case slow
     case vpn
+    case vpnSignIn
     case vpnBypassed
 
     public var diagnosis: Diagnosis {
@@ -69,6 +70,8 @@ public enum Sample: String, CaseIterable, Sendable {
                 internet: LatencyStats(medianMs: 620, jitterMs: 61, lossPercent: 0)
             )
             provider = Provider(name: "Honest Networks, LLC", asn: 29852, city: "New York City", shortName: "Honest Networks")
+        case .vpnSignIn:
+            facts = Facts(link: wifi, gatewayAddress: "10.0.0.1", router: router, captive: unreachable, names: none, internetByAddress: Tally(succeeded: 0, attempted: 2), websites: none, route: .vpn)
         case .vpnBypassed:
             facts = Facts(link: wifi, gatewayAddress: "192.168.0.1", router: router, captive: open, names: all, internetByAddress: addresses, websites: all, route: .vpnBypassed)
             quality = goodQuality
