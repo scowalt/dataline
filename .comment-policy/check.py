@@ -447,7 +447,9 @@ def comments(data, language):
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if "comment" in node.type.lower() and node.type != "comment_content":
+        if ("comment" in node.type.lower() and node.type != "comment_content") or (
+            language in {"fsharp", "fsharp_signature"} and node.type == "xml_doc"
+        ):
             result.append(Span(node.start_byte, node.end_byte))
             continue
         if language == "yaml" and node.type == "block_scalar":
