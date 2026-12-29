@@ -3,6 +3,7 @@ import Foundation
 public enum Verdict: Sendable, Equatable {
     case offline
     case signInNeeded(portal: URL?)
+    case vpnMayBlockSignIn(portal: URL?)
     case routerSilent
     case providerDown
     case namesNotResolving
@@ -13,6 +14,9 @@ public enum Verdict: Sendable, Equatable {
     public init(facts: Facts, quality: Quality?) {
         if facts.link == .none {
             self = .offline
+        } else if case .wifi = facts.link, facts.route == .vpn,
+                  !facts.websites.anySucceeded || facts.portalBlocksWebsites {
+            self = .vpnMayBlockSignIn(portal: facts.captive.portalURL)
         } else if facts.portalBlocksWebsites {
             self = .signInNeeded(portal: facts.captive.portalURL)
         } else if facts.websites.anySucceeded && facts.names.mostSucceeded {
@@ -56,7 +60,7 @@ extension Verdict {
         switch self {
         case .offline: .device
         case .routerSilent: .router
-        case .signInNeeded: .signIn
+        case .signInNeeded, .vpnMayBlockSignIn: .signIn
         case .providerDown, .namesNotResolving, .websitesBlocked: .internet
         case .slow, .working: nil
         }
@@ -67,7 +71,7 @@ extension Verdict {
         if facts.hasRouter || self == .routerSilent {
             result.append(.router)
         }
-        if case .signInNeeded = self {
+        if brokenHop == .signIn {
             result.append(.signIn)
         }
         result.append(.internet)

@@ -20,7 +20,7 @@ struct ChainView: View {
         self.platform = platform
         self.provider = provider
         self.route = route
-        if case .signInNeeded = verdict { brokenColor = .orange } else { brokenColor = .red }
+        brokenColor = verdict.brokenHop == .signIn ? .orange : .red
         if let broken = verdict.brokenHop {
             summary = "Connection stops at \(broken.label)."
         } else {

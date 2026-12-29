@@ -61,7 +61,7 @@ struct DatalineMacApp: App {
         case nil: "wifi"
         case .working: "wifi"
         case .slow: "wifi.exclamationmark"
-        case .signInNeeded: "key.fill"
+        case .signInNeeded, .vpnMayBlockSignIn: "key.fill"
         case .offline: "wifi.slash"
         default: "exclamationmark.triangle.fill"
         }

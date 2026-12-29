@@ -71,6 +71,11 @@ public struct Advice: Sendable, Equatable {
             explanation = "The network works, but it blocks the internet until you accept its terms or log in."
             primary = Fix("Open sign‑in page", "", action: .openSignIn(portal))
             fixes = [vpn, privateAddress, rejoin]
+        case .vpnMayBlockSignIn(let portal):
+            headline = "Your VPN may be blocking Wi‑Fi sign‑in"
+            explanation = "If you use a Tailscale exit node, choose Exit Node → None. For another VPN, disconnect it. Sign in to Wi‑Fi, then turn your exit node or VPN back on."
+            primary = Fix("Open sign‑in page", "", action: .openSignIn(portal))
+            fixes = [privateAddress, rejoin]
         case .routerSilent:
             headline = "Your Wi‑Fi isn't reaching the router"
             explanation = "You're joined to the network, but nothing past it answers."

@@ -28,6 +28,66 @@ let tailscale = [
         #expect(Route(addresses: wifiAddresses + tailscale, internetSource: "192.168.1.23") == .vpnBypassed)
     }
 
+    @Test func exitNodeMayHideWiFiSignIn() {
+        var down = Sample.providerDown.diagnosis
+        down.facts.route = Route(addresses: wifiAddresses + tailscale, internetSource: "100.101.102.103")
+        let advice = Advice(verdict: down.verdict, platform: .iOS, route: down.facts.route)
+        #expect(advice.headline == "Your VPN may be blocking Wi‑Fi sign‑in")
+        #expect(advice.explanation.contains("Tailscale"))
+        #expect(advice.explanation.contains("Exit Node → None"))
+        #expect(advice.primary?.action == .openSignIn(nil))
+        #expect(down.verdict.hops(for: down.facts) == [.device, .router, .signIn, .internet])
+        #expect(down.verdict.brokenHop == .signIn)
+        #expect(down.report(platform: .macOS).contains("Verdict: Your VPN may be blocking Wi‑Fi sign‑in"))
+    }
+
+    @Test func tailscaleWithoutExitNodeKeepsTheOriginalDiagnosis() {
+        var down = Sample.providerDown.diagnosis
+        down.facts.route = Route(addresses: wifiAddresses + tailscale, internetSource: "192.168.1.23")
+        #expect(down.verdict == .providerDown)
+        #expect(down.report(platform: .iOS).contains("Verdict: Your router is fine. The internet past it isn't."))
+        var login = facts(captive: [.portal(portal)], websites: 1)
+        login.route = down.facts.route
+        #expect(Verdict(facts: login, quality: nil) == .signInNeeded(portal: portal))
+    }
+
+    @Test func exitNodeKeepsTheRedirectEvenWhenSomeWebsitesLoad() {
+        var login = facts(captive: [.portal(portal)], websites: 1)
+        login.route = Route(addresses: wifiAddresses + tailscale, internetSource: "100.101.102.103")
+        let verdict = Verdict(facts: login, quality: nil)
+        #expect(verdict == .vpnMayBlockSignIn(portal: portal))
+        #expect(Advice(verdict: verdict, platform: .macOS, route: login.route).primary?.action == .openSignIn(portal))
+    }
+
+    @Test func noWebsitesLoadThroughTheVPN() {
+        var silent = Sample.providerDown.diagnosis.facts
+        silent.router = .silent
+        for var failed in [silent, Sample.names.diagnosis.facts, facts(websites: 0)] {
+            failed.route = .vpn
+            #expect(Verdict(facts: failed, quality: nil) == .vpnMayBlockSignIn(portal: nil))
+        }
+        #expect(Sample.vpnSignIn.diagnosis.verdict == .vpnMayBlockSignIn(portal: nil))
+    }
+
+    @Test func vpnWithoutWiFiDoesNotSuggestWiFiSignIn() {
+        var down = Sample.vpnSignIn.diagnosis.facts
+        for link in [Link.cellular, .wired, .other] {
+            down.link = link
+            #expect(Verdict(facts: down, quality: nil) == .providerDown)
+        }
+        down.link = .none
+        #expect(Verdict(facts: down, quality: nil) == .offline)
+    }
+
+    @Test func vpnWithWebAccessKeepsTheOriginalDiagnosis() {
+        let slow = Sample.vpn.diagnosis
+        #expect(slow.verdict == .slow)
+        #expect(Verdict(facts: slow.facts, quality: nil) == .working)
+        var partial = facts(names: 1, websites: 1)
+        partial.route = .vpn
+        #expect(Verdict(facts: partial, quality: nil) == .namesNotResolving)
+    }
+
     @Test func ipsecVPNCarriesInternetTraffic() {
         let ikev2 = [InterfaceAddress(interface: "ipsec0", address: "10.8.0.6")]
         #expect(Route(addresses: wifiAddresses + ikev2, internetSource: "10.8.0.6") == .vpn)
