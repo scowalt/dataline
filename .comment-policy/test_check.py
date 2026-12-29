@@ -258,6 +258,26 @@ class CommentPolicyTests(unittest.TestCase):
                     [note],
                 )
 
+    def test_swift_file_it_cannot_repair_without_errors_is_parsed_as_written(self):
+        repairable = '#"""\n  "#fff"\n  """#'
+        for name, rest in {
+            "no closing delimiter": 'let b = #"""\n  "#000"\n',
+            "comment start in a plain string": (
+                'let b = """\n  /* data\n  """\n'
+                'let c = ##"""\n  data */ \\##(f("x") /* note */)\n  """##\n'
+            ),
+            "one-quote string ends an outer literal": (
+                'show(#"""\n  \\#(f(#"""\n  "c": "#16a765"\n  """#))\n'
+                '  \\#(f(#"""#))\n  """#) // note """#\n'
+            ),
+        }.items():
+            with self.subTest(name=name):
+                source = f"let a = {repairable}\n{rest}".encode()
+                self.assertEqual(
+                    str(check.swift_tree(source).root_node),
+                    str(check.parser("swift").parse(source).root_node),
+                )
+
     def test_swift_one_quote_raw_strings_do_not_open_a_multiline_literal(self):
         source = b'let quote = #"""#\nlet count = 1 // note\nlet other = #"""#\n'
         self.assertEqual(
