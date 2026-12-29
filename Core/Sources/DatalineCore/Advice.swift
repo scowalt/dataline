@@ -75,7 +75,7 @@ public struct Advice: Sendable, Equatable {
             headline = "Your VPN may be blocking Wi‑Fi sign‑in"
             explanation = "If you use a Tailscale exit node, choose Exit Node → None. For another VPN, disconnect it. Sign in to Wi‑Fi, then turn your exit node or VPN back on."
             primary = Fix("Open sign‑in page", "", action: .openSignIn(portal))
-            fixes = [privateAddress, rejoin]
+            fixes = [Fix("Check again", "After changing your VPN settings, check whether the sign‑in page appears.", action: .checkAgain)]
         case .routerSilent:
             headline = "Your Wi‑Fi isn't reaching the router"
             explanation = "You're joined to the network, but nothing past it answers."

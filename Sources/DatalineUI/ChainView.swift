@@ -21,7 +21,9 @@ struct ChainView: View {
         self.provider = provider
         self.route = route
         brokenColor = verdict.brokenHop == .signIn ? .orange : .red
-        if let broken = verdict.brokenHop {
+        if case .vpnMayBlockSignIn = verdict {
+            summary = "Traffic goes through a VPN. Wi‑Fi sign‑in may be blocked."
+        } else if let broken = verdict.brokenHop {
             summary = "Connection stops at \(broken.label)."
         } else {
             let vpn = route == .vpn ? " Traffic goes through a VPN." : ""

@@ -21,6 +21,8 @@ Each check runs at the same time, then one rule picks a single verdict. The rule
 | VPN | A VPN is on when a tunnel interface (`utun`, `ipsec`, `ppp`, `tun`, `tap` or `wg`) has an IPv4 address that isn't link-local. Carrier calling and Apple's own tunnels have only IPv6 addresses, so they don't count. Traffic goes through the VPN when the address the system picks to reach 192.0.2.1, a documentation address no DNS service uses, belongs to that tunnel. Picking it sends no packets. The chain then draws the line to the provider as a VPN tunnel, and a slow verdict lists turning the VPN off first. |
 | Speed | 25 MB down from and 10 MB up to speed.cloudflare.com, only when you tap. |
 
+On Wi‑Fi, if internet traffic goes through a VPN and dataline detects a sign‑in page or can't load any secure website, it warns that the VPN may be hiding the page. In Tailscale, set **Exit Node** to **None**, sign in, then select the exit node again. The warning doesn't appear when Tailscale leaves internet traffic on the direct route. Dataline never changes VPN settings.
+
 Call quality is good at 150 ms delay or less, 30 ms jitter or less and 1% loss or less, and poor above 300 ms, 50 ms or 3%.
 
 ## Call watch and sharing
@@ -101,7 +103,7 @@ A debug build without `-server` uses `https://dataline.scowalt.com`. On a Mac th
 swift test --package-path Core
 swift test --package-path Installer   # on a Mac
 scripts/sim run              # iPhone simulator on minith
-scripts/sim run -demo signIn # a fixed sample: working, mobile, signIn, offline, providerDown, names, slow, vpn, vpnBypassed
+scripts/sim run -demo signIn # a fixed sample: working, mobile, signIn, offline, providerDown, names, slow, vpn, vpnBypassed, vpnSignIn
 scripts/mac run              # Mac menu bar app on minith
 ```
 
@@ -265,4 +267,4 @@ A migration is applied before the new version is live, and a rollback doesn't un
 - macOS can hide menu bar icons behind the notch or in System Settings > Menu Bar. Opening dataline from Finder or TestFlight always shows its window, so it stays reachable.
 - A sign‑in network that lets Cloudflare, Wikipedia or Amazon through before you sign in can still look like working internet.
 - Name lookups need two of the three wildcard zones up. If two operators are down at once, dataline says website names aren't being looked up.
-- dataline says "VPN", not the VPN app's name, because iOS doesn't tell other apps which VPN is on. It checks only the IPv4 route, and iCloud Private Relay, which isn't a tunnel interface, shows as direct.
+- The Tailscale instructions are an example. Dataline can’t tell which VPN app is active or prove that it caused the failure. It checks only the IPv4 route, and iCloud Private Relay, which isn't a tunnel interface, shows as direct.
