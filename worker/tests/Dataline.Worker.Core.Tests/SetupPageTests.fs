@@ -125,8 +125,10 @@ let ``a phone gets the link to send or copy, and no step buttons`` () =
     Assert.Empty(links phone)
 
 [<Fact>]
-let ``a dead link says who to ask and that a switch in dataline means it's done`` () =
+let ``a closed link explains what to do when sharing is on, paused or not set up`` () =
     let html = decoded (SetupPage.closed "n" "Sam")
-    Assert.Contains("If dataline on your Mac already shows the switch “Share call reports with Sam”, you're all set.", html)
-    Assert.Contains("If not, ask Sam for a new link.", html)
+    Assert.Contains("Open dataline on your Mac and look for the switch “Share call reports with Sam”.", html)
+    Assert.Contains("If it's on, you're all set.", html)
+    Assert.Contains("If it's off, sharing is paused. Turn it back on to resume.", html)
+    Assert.Contains("If you don't see the switch, ask Sam for a new link.", html)
     Assert.DoesNotContain("<script", html)
