@@ -178,9 +178,11 @@ let closed (nonce: string) (who: string) =
     notice
         nonce
         "This link doesn't work"
-        [ "It was already used or has expired."
-          $"If dataline on your Mac already shows the switch “Share call reports with {who}”, you're all set."
-          $"If not, ask {who} for a new link." ]
+        [ "It may have expired or already been used."
+          $"Open dataline on your Mac and look for the switch “Share call reports with {who}”."
+          "If it's on, you're all set."
+          "If it's off, sharing is paused. Turn it back on to resume."
+          $"If you don't see the switch, ask {who} for a new link." ]
 
 let unavailable (nonce: string) (who: string) =
     notice
