@@ -103,12 +103,17 @@ let private shared (who: string) =
         "details"
         []
         [ el "summary" [] [ text "What gets shared" ]
-          el "h2" [] [ text "What is shared" ]
+          el "h2" [] [ text $"What {who} gets" ]
           items
               [ "When each Zoom call started and ended, and when the internet dropped or slowed"
                 "Whether your Wi‑Fi, router, modem and internet provider answered, how fast, and the addresses of those boxes and of the route past them"
                 "Your internet provider's name, your time zone, whether you used Wi‑Fi, a cable or a phone's hotspot, how strong the Wi‑Fi signal was, whether a VPN was on, and dataline's version"
                 "Once a day, that dataline is running" ]
+          el "h2" [] [ text "What PostHog gets" ]
+          items
+              [ "If dataline can't read or save a report while sharing is on, PostHog gets the error type, macOS and dataline's build number" ]
+          paragraph
+              "Error reporting starts only when you click Share to link or relink your Mac. Viewing this page, updating dataline or resuming an older link won't turn it on."
           el "h2" [] [ text "What is never shared" ]
           items
               [ "Your Wi‑Fi network's name, your public IP address or your location"
