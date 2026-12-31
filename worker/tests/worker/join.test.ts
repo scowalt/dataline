@@ -73,8 +73,9 @@ describe("the setup page", () => {
       pages.push([response.status, (await response.text()).replace(/nonce="[^"]*"/g, "")]);
     }
     expect(pages[0]![0]).toBe(404);
-    expect(pages[0]![1]).toContain("ask Scott for a new link.");
-    expect(pages[0]![1]).toContain("“Share call reports with Scott”, you&#39;re all set.");
+    expect(pages[0]![1]).toContain("“Share call reports with Scott”");
+    expect(pages[0]![1]).toContain("If it&#39;s off, sharing is paused.");
+    expect(pages[0]![1]).toContain("If you don&#39;t see the switch, ask Scott for a new link.");
     for (const other of pages.slice(1)) expect(other).toEqual(pages[0]!);
   });
 
