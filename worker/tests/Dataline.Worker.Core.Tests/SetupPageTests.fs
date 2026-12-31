@@ -102,6 +102,18 @@ let ``step 3's help starts with clicking Connect again, before reinstalling`` ()
     )
 
 [<Fact>]
+let ``what gets shared separates Sam's call reports from PostHog's error reports`` () =
+    let details = Regex.Match(page installer, "(?s)What gets shared(.*?)</details>").Groups.[1].Value
+
+    Assert.Contains(
+        "If dataline can't read or save a report while sharing is on, PostHog gets the error type, macOS and dataline's build number",
+        details
+    )
+
+    Assert.Matches("(?s)What Sam gets.*When each Zoom call.*What PostHog gets.*If dataline", details)
+    Assert.Contains("only when you click Share to link or relink your Mac", details)
+
+[<Fact>]
 let ``nothing sends anyone to TestFlight or the App Store`` () =
     for html in [ page installer; page ""; SetupPage.closed "n" "Sam"; SetupPage.unavailable "n" "Sam" ] do
         let besidesTheWarning = html.Replace("Says it isn't from the App Store?", "")
