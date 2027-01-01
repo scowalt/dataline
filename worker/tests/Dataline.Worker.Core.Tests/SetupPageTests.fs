@@ -7,7 +7,7 @@ open Xunit
 open Dataline.Worker.Core
 
 let private decoded (html: string) =
-    WebUtility.HtmlDecode html |> Option.ofObj |> Option.defaultValue ""
+    WebUtility.HtmlDecode html
 
 let private installer =
     "https://github.com/scowalt/dataline/releases/latest/download/Install-dataline.zip"

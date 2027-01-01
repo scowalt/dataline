@@ -1,6 +1,6 @@
 [tools]
 bun = "1.5.0"
-dotnet-core = "10.0.405"
+dotnet-core = "11.0.101"
 node = "26.15.1"
 gitleaks = "8.30.1"
 lefthook = "2.3.3"
