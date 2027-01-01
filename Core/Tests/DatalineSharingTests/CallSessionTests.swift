@@ -58,9 +58,9 @@ private final class Call {
 
     init(_ rig: LinkRig) async throws {
         self.rig = rig
-        rig.server.answer { request in
+        rig.server.answer { [unowned server = rig.server] request in
             guard request.path == "/v1/link" else { return .init(status: 204) }
-            let token = "token-\(rig.server.requests.count { $0.path == "/v1/link" })"
+            let token = "token-\(server.requests.count { $0.path == "/v1/link" })"
             return .init(status: 200, body: #"{"token":"\#(token)","sharingWith":"Sam"}"#)
         }
         sharing = rig.sharing()
