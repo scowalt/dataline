@@ -29,7 +29,7 @@ let private connections = [ Wifi; Wired; OtherConnection ]
 let private lostValues = [ Some true; Some false; None ]
 
 let private decoded (html: string) : string =
-    WebUtility.HtmlDecode html |> Option.ofObj |> Option.defaultValue ""
+    WebUtility.HtmlDecode html
 
 let private reportPage (report: CallReport) =
     ReportPage.render "n" clock { Name = "Sam"; Report = report }
