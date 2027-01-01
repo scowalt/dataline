@@ -25,7 +25,9 @@ final class LocalServer: @unchecked Sendable {
 
     let port: UInt16
     private let lock = NSLock()
-    private var listener: Int32 = -1
+    private let descriptor: Int32
+    private var listener: DispatchSourceRead?
+    private var serving = false
     private var received: [Request] = []
     private var disconnected = false
     private var answers: @Sendable (Request) -> Response = { _ in Response(status: 204) }
@@ -36,15 +38,25 @@ final class LocalServer: @unchecked Sendable {
     var requests: [Request] { lock.withLock { received } }
 
     init(listening: Bool = true) {
-        let probe = Self.bind(port: 0)
+        let descriptor = socket(AF_INET, streamSocket, 0)
         var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(probe, $0, &length) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                precondition(bind(descriptor, $0, length) == 0, "can't bind")
+                precondition(getsockname(descriptor, $0, &length) == 0, "can't get port")
+            }
         }
+        self.descriptor = descriptor
         port = UInt16(bigEndian: address.sin_port)
-        close(probe)
         if listening { start() }
+    }
+
+    deinit {
+        if let listener { listener.cancel() }
+        else { close(descriptor) }
     }
 
     func answer(_ answers: @escaping @Sendable (Request) -> Response) {
@@ -52,47 +64,41 @@ final class LocalServer: @unchecked Sendable {
     }
 
     func start() {
-        let descriptor = Self.bind(port: port)
-        precondition(listen(descriptor, 16) == 0, "can't listen")
-        lock.withLock { listener = descriptor }
-        Thread.detachNewThread { [weak self] in
-            while true {
-                let client = accept(descriptor, nil, nil)
-                guard client >= 0, let self else { return }
-                Thread.detachNewThread { self.serve(client) }
+        lock.withLock {
+            guard !serving else { return }
+            if listener == nil {
+                precondition(fcntl(descriptor, F_SETFL, O_NONBLOCK) == 0, "can't make listener nonblocking")
+                precondition(listen(descriptor, 16) == 0, "can't listen")
+                let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: .global())
+                source.setEventHandler { [weak self] in
+                    guard let self else { return }
+                    self.lock.withLock { self.drainPendingClients() }
+                }
+                source.setCancelHandler { [descriptor] in close(descriptor) }
+                listener = source
+                source.activate()
+            } else {
+                drainPendingClients()
             }
+            serving = true
         }
     }
 
     func stop() {
-        let descriptor = lock.withLock {
-            defer { listener = -1 }
-            return listener
-        }
-        guard descriptor >= 0 else { return }
-        shutdown(descriptor, Int32(SHUT_RDWR))
-        close(descriptor)
+        lock.withLock { serving = false }
     }
 
-    private static func bind(port: UInt16) -> Int32 {
-        let descriptor = socket(AF_INET, streamSocket, 0)
-        var reuse: Int32 = 1
-        setsockopt(descriptor, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = port.bigEndian
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                #if canImport(Glibc)
-                Glibc.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-                #else
-                Darwin.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-                #endif
+    private func drainPendingClients() {
+        while true {
+            let client = accept(descriptor, nil, nil)
+            guard client >= 0 else { return }
+            guard serving else {
+                close(client)
+                continue
             }
+            precondition(fcntl(client, F_SETFL, 0) == 0, "can't make client blocking")
+            Thread.detachNewThread { self.serve(client) }
         }
-        precondition(bound == 0, "can't bind")
-        return descriptor
     }
 
     private func serve(_ client: Int32) {

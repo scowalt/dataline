@@ -88,7 +88,7 @@ private func endedAt(_ request: LocalServer.Request) throws -> String? {
     @Test func aServerErrorIsRetriedUntilTheReportIsAccepted() async throws {
         let rig = Rig(server: LocalServer())
         let server = rig.server
-        server.answer { _ in .init(status: server.requests.count == 1 ? 500 : 204) }
+        server.answer { [unowned server] _ in .init(status: server.requests.count == 1 ? 500 : 204) }
         let outbox = await rig.outbox(retryDelays: [.milliseconds(20)])
         let recording = try await rig.record(callRecord(), in: outbox)
         await outbox.flush()
@@ -222,7 +222,7 @@ private func endedAt(_ request: LocalServer.Request) throws -> String? {
     func aReportTheServerWillNeverTakeIsNotSentAgain(status: Int) async throws {
         let rig = Rig(server: LocalServer())
         let server = rig.server
-        server.answer { _ in .init(status: server.requests.count == 1 ? status : 204) }
+        server.answer { [unowned server] _ in .init(status: server.requests.count == 1 ? status : 204) }
         let outbox = await rig.outbox(retryDelays: [.milliseconds(10)])
         let refused = try await rig.record(callRecord(start: Date().addingTimeInterval(-900)), in: outbox)
         let taken = try await rig.record(callRecord(), in: outbox)
@@ -237,7 +237,7 @@ private func endedAt(_ request: LocalServer.Request) throws -> String? {
     @Test func aRefusedOpenCallIsSentAgainOnceItHasEnded() async throws {
         let rig = Rig(server: LocalServer())
         let server = rig.server
-        server.answer { _ in .init(status: server.requests.count == 1 ? 400 : 204) }
+        server.answer { [unowned server] _ in .init(status: server.requests.count == 1 ? 400 : 204) }
         let outbox = await rig.outbox()
         let recording = try #require(await outbox.begin())
         try await outbox.save(callRecord(finished: false), as: recording)
